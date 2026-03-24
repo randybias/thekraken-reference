@@ -385,7 +385,13 @@ describe('runAgent — env filtering', () => {
       (k) => opts.env[k] !== undefined,
     );
     for (const key of envKeys) {
-      expect(['HOME', 'PATH', 'NODE_PATH', 'ANTHROPIC_API_KEY', 'TZ']).toContain(key);
+      expect([
+        'HOME',
+        'PATH',
+        'NODE_PATH',
+        'ANTHROPIC_API_KEY',
+        'TZ',
+      ]).toContain(key);
     }
   });
 });
