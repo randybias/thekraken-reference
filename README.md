@@ -1,210 +1,162 @@
-<p align="center">
-  <img src="assets/nanoclaw-logo.png" alt="NanoClaw" width="400">
-</p>
+# The Kraken v2
 
-<p align="center">
-  An AI assistant that runs agents securely in their own containers. Lightweight, built to be easily understood and completely customized for your needs.
-</p>
+A Slack bot for Mirantis that provides a natural-language conversational interface to the [Tentacular](https://github.com/randybias/tentacular) platform. Users interact with an AI assistant in Slack channels and threads to manage tentacles, query cluster state, schedule tasks, and perform general-purpose work.
 
-<p align="center">
-  <a href="https://nanoclaw.dev">nanoclaw.dev</a>&nbsp; • &nbsp;
-  <a href="README_zh.md">中文</a>&nbsp; • &nbsp;
-  <a href="README_ja.md">日本語</a>&nbsp; • &nbsp;
-  <a href="https://discord.gg/VDdww8qS42"><img src="https://img.shields.io/discord/1470188214710046894?label=Discord&logo=discord&v=2" alt="Discord" valign="middle"></a>&nbsp; • &nbsp;
-  <a href="repo-tokens"><img src="repo-tokens/badge.svg" alt="34.9k tokens, 17% of context window" valign="middle"></a>
-</p>
-
----
-
-## Why I Built NanoClaw
-
-[OpenClaw](https://github.com/openclaw/openclaw) is an impressive project, but I wouldn't have been able to sleep if I had given complex software I didn't understand full access to my life. OpenClaw has nearly half a million lines of code, 53 config files, and 70+ dependencies. Its security is at the application level (allowlists, pairing codes) rather than true OS-level isolation. Everything runs in one Node process with shared memory.
-
-NanoClaw provides that same core functionality, but in a codebase small enough to understand: one process and a handful of files. Claude agents run in their own Linux containers with filesystem isolation, not merely behind permission checks.
-
-## Quick Start
-
-```bash
-gh repo fork qwibitai/nanoclaw --clone
-cd nanoclaw
-claude
-```
-
-<details>
-<summary>Without GitHub CLI</summary>
-
-1. Fork [qwibitai/nanoclaw](https://github.com/qwibitai/nanoclaw) on GitHub (click the Fork button)
-2. `git clone https://github.com/<your-username>/nanoclaw.git`
-3. `cd nanoclaw`
-4. `claude`
-
-</details>
-
-Then run `/setup`. Claude Code handles everything: dependencies, authentication, container setup and service configuration.
-
-> **Note:** Commands prefixed with `/` (like `/setup`, `/add-whatsapp`) are [Claude Code skills](https://code.claude.com/docs/en/skills). Type them inside the `claude` CLI prompt, not in your regular terminal. If you don't have Claude Code installed, get it at [claude.com/product/claude-code](https://claude.com/product/claude-code).
-
-## Philosophy
-
-**Small enough to understand.** One process, a few source files and no microservices. If you want to understand the full NanoClaw codebase, just ask Claude Code to walk you through it.
-
-**Secure by isolation.** Agents run in Linux containers (Apple Container on macOS, or Docker) and they can only see what's explicitly mounted. Bash access is safe because commands run inside the container, not on your host.
-
-**Built for the individual user.** NanoClaw isn't a monolithic framework; it's software that fits each user's exact needs. Instead of becoming bloatware, NanoClaw is designed to be bespoke. You make your own fork and have Claude Code modify it to match your needs.
-
-**Customization = code changes.** No configuration sprawl. Want different behavior? Modify the code. The codebase is small enough that it's safe to make changes.
-
-**AI-native.**
-- No installation wizard; Claude Code guides setup.
-- No monitoring dashboard; ask Claude what's happening.
-- No debugging tools; describe the problem and Claude fixes it.
-
-**Skills over features.** Instead of adding features (e.g. support for Telegram) to the codebase, contributors submit [claude code skills](https://code.claude.com/docs/en/skills) like `/add-telegram` that transform your fork. You end up with clean code that does exactly what you need.
-
-**Best harness, best model.** NanoClaw runs on the Claude Agent SDK, which means you're running Claude Code directly. Claude Code is highly capable and its coding and problem-solving capabilities allow it to modify and expand NanoClaw and tailor it to each user.
-
-## What It Supports
-
-- **Multi-channel messaging** - Talk to your assistant from WhatsApp, Telegram, Discord, Slack, or Gmail. Add channels with skills like `/add-whatsapp` or `/add-telegram`. Run one or many at the same time.
-- **Isolated group context** - Each group has its own `CLAUDE.md` memory, isolated filesystem, and runs in its own container sandbox with only that filesystem mounted to it.
-- **Main channel** - Your private channel (self-chat) for admin control; every group is completely isolated
-- **Scheduled tasks** - Recurring jobs that run Claude and can message you back
-- **Web access** - Search and fetch content from the Web
-- **Container isolation** - Agents are sandboxed in Docker (macOS/Linux), [Docker Sandboxes](docs/docker-sandboxes.md) (micro VM isolation), or Apple Container (macOS)
-- **Agent Swarms** - Spin up teams of specialized agents that collaborate on complex tasks
-- **Optional integrations** - Add Gmail (`/add-gmail`) and more via skills
-
-## Usage
-
-Talk to your assistant with the trigger word (default: `@Andy`):
-
-```
-@Andy send an overview of the sales pipeline every weekday morning at 9am (has access to my Obsidian vault folder)
-@Andy review the git history for the past week each Friday and update the README if there's drift
-@Andy every Monday at 8am, compile news on AI developments from Hacker News and TechCrunch and message me a briefing
-```
-
-From the main channel (your self-chat), you can manage groups and tasks:
-```
-@Andy list all scheduled tasks across groups
-@Andy pause the Monday briefing task
-@Andy join the Family Chat group
-```
-
-## Customizing
-
-NanoClaw doesn't use configuration files. To make changes, just tell Claude Code what you want:
-
-- "Change the trigger word to @Bob"
-- "Remember in the future to make responses shorter and more direct"
-- "Add a custom greeting when I say good morning"
-- "Store conversation summaries weekly"
-
-Or run `/customize` for guided changes.
-
-The codebase is small enough that Claude can safely modify it.
-
-## Contributing
-
-**Don't add features. Add skills.**
-
-If you want to add Telegram support, don't create a PR that adds Telegram to the core codebase. Instead, fork NanoClaw, make the code changes on a branch, and open a PR. We'll create a `skill/telegram` branch from your PR that other users can merge into their fork.
-
-Users then run `/add-telegram` on their fork and get clean code that does exactly what they need, not a bloated system trying to support every use case.
-
-### RFS (Request for Skills)
-
-Skills we'd like to see:
-
-**Communication Channels**
-- `/add-signal` - Add Signal as a channel
-
-## Requirements
-
-- macOS or Linux
-- Node.js 20+
-- [Claude Code](https://claude.ai/download)
-- [Apple Container](https://github.com/apple/container) (macOS) or [Docker](https://docker.com/products/docker-desktop) (macOS/Linux)
+Forked from [NanoClaw](https://github.com/qwibitai/nanoclaw). Stripped to Slack-only, Docker-in-Docker removed, replaced with in-process Claude Agent SDK `query()` calls.
 
 ## Architecture
 
 ```
-Channels --> SQLite --> Polling loop --> Container (Claude Agent SDK) --> Response
+Slack (Socket Mode)
+        |
+  Slack Bolt event handlers
+        |
+  Orchestrator (src/index.ts)
+        |
+  +-----------+     +------------------+
+  | SQLite DB |     | Group Queue      |
+  | (messages,|     | (per-channel and |
+  |  sessions,|     |  per-thread      |
+  |  tasks)   |     |  concurrency)    |
+  +-----------+     +------------------+
+                          |
+                    Agent Manager (src/agent-manager.ts)
+                          |
+                    Claude Agent SDK query()
+                          |
+              +-----------+-----------+
+              |                       |
+        MCP: kraken             MCP: tentacular
+        (stdio, task CRUD       (HTTP, cluster ops:
+         + send_message)         wf_list, ns_list, ...)
 ```
 
-Single Node.js process. Channels are added via skills and self-register at startup — the orchestrator connects whichever ones have credentials present. Agents execute in isolated Linux containers with filesystem isolation. Only mounted directories are accessible. Per-group message queue with concurrency control. IPC via filesystem.
+Single Node.js process. No Docker containers, no DinD sidecar. The agent runs in-process via the Claude Agent SDK. A `MessageStream` (async iterable) keeps `isSingleUserTurn=false`, preventing the SDK from killing subagents prematurely. New Slack messages can be piped into the running session without spawning a new invocation.
 
-For the full architecture details, see [docs/SPEC.md](docs/SPEC.md).
+## Key Files
 
-Key files:
-- `src/index.ts` - Orchestrator: state, message loop, agent invocation
-- `src/channels/registry.ts` - Channel registry (self-registration at startup)
-- `src/ipc.ts` - IPC watcher and task processing
-- `src/router.ts` - Message formatting and outbound routing
-- `src/group-queue.ts` - Per-group queue with global concurrency limit
-- `src/container-runner.ts` - Spawns streaming agent containers
-- `src/task-scheduler.ts` - Runs scheduled tasks
-- `src/db.ts` - SQLite operations (messages, groups, sessions, state)
-- `groups/*/CLAUDE.md` - Per-group memory
+| File | Purpose |
+|------|---------|
+| `src/index.ts` | Orchestrator: Slack connection, message loop, routing |
+| `src/agent-manager.ts` | In-process agent execution via SDK `query()` |
+| `src/agent-tools.ts` | Stdio MCP server: send_message, task CRUD |
+| `src/channels/slack.ts` | Slack Bolt channel (Socket Mode) |
+| `src/db.ts` | SQLite: messages, sessions, thread_sessions, tasks, groups |
+| `src/group-queue.ts` | Per-slot concurrency with idle timeout |
+| `src/task-scheduler.ts` | Cron/interval/once task execution |
+| `src/ipc.ts` | File-based IPC between agent tools and host |
+| `src/config.ts` | Environment-driven configuration |
+| `src/health.ts` | HTTP `/healthz` for Kubernetes probes |
+| `groups/{name}/CLAUDE.md` | Per-group memory |
+| `groups/global/CLAUDE.md` | Global memory (loaded for all non-main groups) |
+| `charts/thekraken2/` | Helm chart for Kubernetes deployment |
 
-## FAQ
-
-**Why Docker?**
-
-Docker provides cross-platform support (macOS, Linux and even Windows via WSL2) and a mature ecosystem. On macOS, you can optionally switch to Apple Container via `/convert-to-apple-container` for a lighter-weight native runtime. For additional isolation, [Docker Sandboxes](docs/docker-sandboxes.md) run each container inside a micro VM.
-
-**Can I run this on Linux?**
-
-Yes. Docker is the default runtime and works on both macOS and Linux. Just run `/setup`.
-
-**Is this secure?**
-
-Agents run in containers, not behind application-level permission checks. They can only access explicitly mounted directories. You should still review what you're running, but the codebase is small enough that you actually can. See [docs/SECURITY.md](docs/SECURITY.md) for the full security model.
-
-**Why no configuration files?**
-
-We don't want configuration sprawl. Every user should customize NanoClaw so that the code does exactly what they want, rather than configuring a generic system. If you prefer having config files, you can tell Claude to add them.
-
-**Can I use third-party or open-source models?**
-
-Yes. NanoClaw supports any Claude API-compatible model endpoint. Set these environment variables in your `.env` file:
+## Quick Start (Development)
 
 ```bash
-ANTHROPIC_BASE_URL=https://your-api-endpoint.com
-ANTHROPIC_AUTH_TOKEN=your-token-here
+git clone git@github.com:randybias/thekraken2.git
+cd thekraken2
+npm install
 ```
 
-This allows you to use:
-- Local models via [Ollama](https://ollama.ai) with an API proxy
-- Open-source models hosted on [Together AI](https://together.ai), [Fireworks](https://fireworks.ai), etc.
-- Custom model deployments with Anthropic-compatible APIs
+Create a `.env` file:
 
-Note: The model must support the Anthropic API format for best compatibility.
+```bash
+SLACK_BOT_TOKEN=xoxb-...
+SLACK_APP_TOKEN=xapp-...
+ANTHROPIC_API_KEY=sk-ant-...
+# Optional: connect to Tentacular MCP server
+TENTACULAR_MCP_URL=http://tentacular-mcp:8080
+TENTACULAR_MCP_TOKEN=<bearer-token>
+```
 
-**How do I debug issues?**
+```bash
+npm run build
+npm start
+# or for development with hot reload:
+npm run dev
+```
 
-Ask Claude Code. "Why isn't the scheduler running?" "What's in the recent logs?" "Why did this message not get a response?" That's the AI-native approach that underlies NanoClaw.
+## Kubernetes Deployment
 
-**Why isn't the setup working for me?**
+```bash
+helm install thekraken2 ./charts/thekraken2 \
+  --set secrets.slackBotToken=xoxb-... \
+  --set secrets.slackAppToken=xapp-... \
+  --set secrets.anthropicApiKey=sk-ant-... \
+  --set mcp.url=http://tentacular-mcp:8080 \
+  --set mcp.token=<bearer-token>
+```
 
-If you have issues, during setup, Claude will try to dynamically fix them. If that doesn't work, run `claude`, then run `/debug`. If Claude finds an issue that is likely affecting other users, open a PR to modify the setup SKILL.md.
+Single pod, no sidecar. Data persisted to a 1Gi PVC at `/app/data` (SQLite, group folders, session transcripts, IPC).
 
-**What changes will be accepted into the codebase?**
+## Configuration
 
-Only security fixes, bug fixes, and clear improvements will be accepted to the base configuration. That's all.
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `SLACK_BOT_TOKEN` | (required) | Slack Bot User OAuth Token |
+| `SLACK_APP_TOKEN` | (required) | Slack App-Level Token (Socket Mode) |
+| `ANTHROPIC_API_KEY` | (one required) | Anthropic API key |
+| `CLAUDE_CODE_OAUTH_TOKEN` | (one required) | Claude subscription OAuth token |
+| `ASSISTANT_NAME` | `Kraken` | Trigger word (`@Kraken`) |
+| `TENTACULAR_MCP_URL` | (optional) | Tentacular MCP server URL |
+| `TENTACULAR_MCP_TOKEN` | (optional) | Tentacular MCP bearer token |
+| `MAX_CONCURRENT_AGENTS` | `5` | Max parallel agent invocations |
+| `AGENT_IDLE_TIMEOUT` | `1800000` | Idle timeout before closing agent (ms) |
+| `AGENT_TIMEOUT` | `1800000` | Max agent execution time (ms) |
+| `TZ` | system | Timezone for scheduled tasks |
 
-Everything else (new capabilities, OS compatibility, hardware support, enhancements) should be contributed as skills.
+## Usage
 
-This keeps the base system minimal and lets every user customize their installation without inheriting features they don't want.
+Talk to the assistant with the trigger word (default: `@Kraken`):
 
-## Community
+```
+@Kraken list all deployed tentacles
+@Kraken what's the health status of the ai-news-roundup tentacle?
+@Kraken schedule a daily cluster health check at 9am
+```
 
-Questions? Ideas? [Join the Discord](https://discord.gg/VDdww8qS42).
+### Thread Support
 
-## Changelog
+Each Slack thread gets its own conversation session. Context from one thread does not leak into another. Threads run concurrently with the parent channel conversation.
 
-See [CHANGELOG.md](CHANGELOG.md) for breaking changes and migration notes.
+### Scheduled Tasks
+
+```
+@Kraken remind me every Monday at 9am to review the weekly metrics
+@Kraken at 5pm today, check cluster health and report any issues
+```
+
+Three schedule types: `cron`, `interval`, `once`. All times are local timezone.
+
+### Memory
+
+Hierarchical CLAUDE.md memory system:
+- `groups/global/CLAUDE.md` -- shared context for all groups
+- `groups/{folder}/CLAUDE.md` -- per-channel memory
+- `groups/{folder}/*.md` -- files created by the agent
+
+The main group has elevated privileges: global memory writes, group registration, cross-group task scheduling.
+
+## Differences from NanoClaw
+
+| Aspect | NanoClaw | The Kraken v2 |
+|--------|----------|---------------|
+| Execution | Docker container per invocation | In-process SDK `query()` |
+| Channel | Multi-channel (WhatsApp, Telegram, etc.) | Slack-only |
+| Deployment | macOS launchd / systemd | Kubernetes (Helm chart) |
+| MCP integration | None | Tentacular MCP for cluster ops |
+| Thread model | No thread support | Per-thread conversation context |
+| Identity | Personal assistant (`@Andy`) | Platform bot (`@Kraken`) |
+| Credential mgmt | OneCLI gateway | Kubernetes Secrets |
+
+## Requirements
+
+- Node.js 20+
+- Slack workspace with a configured Slack app (Socket Mode)
+- Claude authentication (API key or OAuth token)
+- Kubernetes cluster (for production deployment)
 
 ## License
 
-MIT
+Proprietary (Mirantis, Inc.)
