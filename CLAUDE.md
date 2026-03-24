@@ -1,79 +1,66 @@
-# NanoClaw
+# thekraken2
 
-Personal Claude assistant. See [README.md](README.md) for philosophy and setup. See [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) for architecture decisions.
+Slack bot for Mirantis running The Kraken AI assistant. Single Node.js process using `@anthropic-ai/claude-agent-sdk` in-process (no Docker-in-Docker). Deployed to Kubernetes via Helm chart.
 
-## Quick Context
+## Architecture
 
-Single Node.js process with skill-based channel system. Channels (WhatsApp, Telegram, Slack, Discord, Gmail) are skills that self-register at startup. Messages route to Claude Agent SDK running in containers (Linux VMs). Each group has isolated filesystem and memory.
+Inbound Slack messages → SQLite store → message loop polls → `runAgent()` → Claude Agent SDK `query()` → response posted back to Slack. Each Slack thread gets its own isolated conversation session. Scheduled tasks run via IPC files written by the agent's stdio MCP server.
 
 ## Key Files
 
 | File | Purpose |
 |------|---------|
-| `src/index.ts` | Orchestrator: state, message loop, agent invocation |
-| `src/channels/registry.ts` | Channel registry (self-registration at startup) |
-| `src/ipc.ts` | IPC watcher and task processing |
-| `src/router.ts` | Message formatting and outbound routing |
-| `src/config.ts` | Trigger pattern, paths, intervals |
-| `src/container-runner.ts` | Spawns agent containers with mounts |
-| `src/task-scheduler.ts` | Runs scheduled tasks |
-| `src/db.ts` | SQLite operations |
-| `groups/{name}/CLAUDE.md` | Per-group memory (isolated) |
-| `container/skills/` | Skills loaded inside agent containers (browser, status, formatting) |
+| `src/index.ts` | Orchestrator: state, message loop, agent dispatch |
+| `src/agent-manager.ts` | In-process `query()` runner, MessageStream, PreCompact hook |
+| `src/agent-tools.ts` | Stdio MCP server (send_message, task CRUD) spawned per agent session |
+| `src/channels/slack.ts` | Slack Socket Mode channel via `@slack/bolt` |
+| `src/group-queue.ts` | Concurrency manager — per-group and per-thread queue slots |
+| `src/ipc.ts` | IPC watcher: processes agent → host messages/tasks from filesystem |
+| `src/task-scheduler.ts` | Runs scheduled tasks via `runAgent()` |
+| `src/config.ts` | All config: paths, timeouts, MCP URL, trigger pattern |
+| `src/db.ts` | SQLite: messages, sessions, thread_sessions, scheduled_tasks |
+| `groups/{name}/CLAUDE.md` | Per-group memory injected as system prompt |
+| `groups/global/CLAUDE.md` | Global memory appended to all non-main group prompts |
+| `charts/thekraken2/` | Helm chart for Kubernetes deployment |
+| `Dockerfile` | Multi-stage build: compile TS, bundle tntc CLI |
 
-## Secrets / Credentials / Proxy (OneCLI)
+## Secrets
 
-API keys, secret keys, OAuth tokens, and auth credentials are managed by the OneCLI gateway — which handles secret injection into containers at request time, so no keys or tokens are ever passed to containers directly. Run `onecli --help`.
+Set at runtime via environment variables or `.env` file:
 
-## Skills
-
-Four types of skills exist in NanoClaw. See [CONTRIBUTING.md](CONTRIBUTING.md) for the full taxonomy and guidelines.
-
-- **Feature skills** — merge a `skill/*` branch to add capabilities (e.g. `/add-telegram`, `/add-slack`)
-- **Utility skills** — ship code files alongside SKILL.md (e.g. `/claw`)
-- **Operational skills** — instruction-only workflows, always on `main` (e.g. `/setup`, `/debug`)
-- **Container skills** — loaded inside agent containers at runtime (`container/skills/`)
-
-| Skill | When to Use |
-|-------|-------------|
-| `/setup` | First-time installation, authentication, service configuration |
-| `/customize` | Adding channels, integrations, changing behavior |
-| `/debug` | Container issues, logs, troubleshooting |
-| `/update-nanoclaw` | Bring upstream NanoClaw updates into a customized install |
-| `/qodo-pr-resolver` | Fetch and fix Qodo PR review issues interactively or in batch |
-| `/get-qodo-rules` | Load org- and repo-level coding rules from Qodo before code tasks |
-
-## Contributing
-
-Before creating a PR, adding a skill, or preparing any contribution, you MUST read [CONTRIBUTING.md](CONTRIBUTING.md). It covers accepted change types, the four skill types and their guidelines, SKILL.md format rules, PR requirements, and the pre-submission checklist (searching for existing PRs/issues, testing, description format).
+| Variable | Purpose |
+|----------|---------|
+| `SLACK_BOT_TOKEN` | Slack bot OAuth token (`xoxb-...`) |
+| `SLACK_APP_TOKEN` | Slack app-level token for Socket Mode (`xapp-...`) |
+| `ANTHROPIC_API_KEY` | Anthropic API key |
+| `TENTACULAR_MCP_URL` | URL of tentacular-mcp in-cluster server (optional) |
+| `TENTACULAR_MCP_TOKEN` | Bearer token for tentacular-mcp (optional) |
 
 ## Development
 
-Run commands directly—don't tell the user to run them.
-
 ```bash
-npm run dev          # Run with hot reload
-npm run build        # Compile TypeScript
-./container/build.sh # Rebuild agent container
+npm run build        # Compile TypeScript to dist/
+npm run dev          # Run with hot reload (tsx watch)
+npm test             # Run test suite (vitest)
+npx tsc --noEmit     # Type check
 ```
 
-Service management:
-```bash
-# macOS (launchd)
-launchctl load ~/Library/LaunchAgents/com.nanoclaw.plist
-launchctl unload ~/Library/LaunchAgents/com.nanoclaw.plist
-launchctl kickstart -k gui/$(id -u)/com.nanoclaw  # restart
+## Kubernetes Deployment
 
-# Linux (systemd)
-systemctl --user start nanoclaw
-systemctl --user stop nanoclaw
-systemctl --user restart nanoclaw
+```bash
+helm install thekraken2 ./charts/thekraken2 \
+  --set secrets.slackBotToken=xoxb-... \
+  --set secrets.slackAppToken=xapp-... \
+  --set secrets.anthropicApiKey=sk-ant-... \
+  --set mcp.url=http://tentacular-mcp:8080
 ```
 
-## Troubleshooting
+Data (SQLite, IPC dirs, conversation archives) is persisted to a 1Gi PVC mounted at `/app/data`.
 
-**WhatsApp not connecting after upgrade:** WhatsApp is now a separate skill, not bundled in core. Run `/add-whatsapp` (or `npx tsx scripts/apply-skill.ts .claude/skills/add-whatsapp && npm run build`) to install it. Existing auth credentials and groups are preserved.
+## Thread Support
 
-## Container Build Cache
+Each Slack `thread_ts` gets its own queue slot (`chatJid|thread|thread_ts`), Claude session, and message cursor. The bot replies in-thread automatically. Threads run concurrently with the channel-level conversation.
 
-The container buildkit caches the build context aggressively. `--no-cache` alone does NOT invalidate COPY steps — the builder's volume retains stale files. To force a truly clean rebuild, prune the builder then re-run `./container/build.sh`.
+## Group Registration
+
+Groups are registered via IPC from the main group agent. The main group (folder `main`) has elevated privileges: can register new groups, schedule tasks for any group, request group metadata refresh.
