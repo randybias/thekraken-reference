@@ -19,7 +19,7 @@ export interface SlackChannelOpts {
 export interface SlackChannel {
   name: string;
   connect(): Promise<void>;
-  sendMessage(channelId: string, text: string): Promise<void>;
+  sendMessage(channelId: string, text: string, threadTs?: string): Promise<void>;
   isConnected(): boolean;
   ownsJid(jid: string): boolean;
   setTyping(channelId: string, isTyping: boolean): Promise<void>;
@@ -61,6 +61,7 @@ export function createSlackChannel(opts: SlackChannelOpts): SlackChannel {
       subtype?: string;
       text?: string;
       ts: string;
+      thread_ts?: string;
       channel: string;
       user?: string;
       bot_id?: string;
@@ -105,6 +106,7 @@ export function createSlackChannel(opts: SlackChannelOpts): SlackChannel {
       timestamp: new Date(parseFloat(msg.ts) * 1000).toISOString(),
       is_from_me: msg.user === botUserId,
       is_bot_message: isBotMessage,
+      thread_ts: msg.thread_ts,
     };
 
     opts.onMessage(jid, newMessage);
@@ -132,10 +134,11 @@ export function createSlackChannel(opts: SlackChannelOpts): SlackChannel {
       }
     },
 
-    async sendMessage(channelId: string, text: string) {
+    async sendMessage(channelId: string, text: string, threadTs?: string) {
       await app.client.chat.postMessage({
         channel: channelId,
         text,
+        ...(threadTs ? { thread_ts: threadTs } : {}),
       });
     },
 

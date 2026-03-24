@@ -73,6 +73,11 @@ function createSchema(database: Database.Database): void {
       group_folder TEXT PRIMARY KEY,
       session_id TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS thread_sessions (
+      key TEXT PRIMARY KEY,
+      session_id TEXT NOT NULL,
+      last_active TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS registered_groups (
       jid TEXT PRIMARY KEY,
       name TEXT NOT NULL,
@@ -115,6 +120,13 @@ function createSchema(database: Database.Database): void {
     database.exec(
       `UPDATE registered_groups SET is_main = 1 WHERE folder = 'main'`,
     );
+  } catch {
+    /* column already exists */
+  }
+
+  // Add thread_ts column to messages if it doesn't exist (migration for existing DBs)
+  try {
+    database.exec(`ALTER TABLE messages ADD COLUMN thread_ts TEXT`);
   } catch {
     /* column already exists */
   }
@@ -262,7 +274,7 @@ export function setLastGroupSync(): void {
  */
 export function storeMessage(msg: NewMessage): void {
   db.prepare(
-    `INSERT OR REPLACE INTO messages (id, chat_jid, sender, sender_name, content, timestamp, is_from_me, is_bot_message) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT OR REPLACE INTO messages (id, chat_jid, sender, sender_name, content, timestamp, is_from_me, is_bot_message, thread_ts) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     msg.id,
     msg.chat_jid,
@@ -272,6 +284,7 @@ export function storeMessage(msg: NewMessage): void {
     msg.timestamp,
     msg.is_from_me ? 1 : 0,
     msg.is_bot_message ? 1 : 0,
+    msg.thread_ts ?? null,
   );
 }
 
@@ -287,9 +300,10 @@ export function storeMessageDirect(msg: {
   timestamp: string;
   is_from_me: boolean;
   is_bot_message?: boolean;
+  thread_ts?: string;
 }): void {
   db.prepare(
-    `INSERT OR REPLACE INTO messages (id, chat_jid, sender, sender_name, content, timestamp, is_from_me, is_bot_message) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT OR REPLACE INTO messages (id, chat_jid, sender, sender_name, content, timestamp, is_from_me, is_bot_message, thread_ts) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     msg.id,
     msg.chat_jid,
@@ -299,6 +313,7 @@ export function storeMessageDirect(msg: {
     msg.timestamp,
     msg.is_from_me ? 1 : 0,
     msg.is_bot_message ? 1 : 0,
+    msg.thread_ts ?? null,
   );
 }
 
@@ -361,6 +376,36 @@ export function getMessagesSince(
   return db
     .prepare(sql)
     .all(chatJid, sinceTimestamp, `${botPrefix}:%`, limit) as NewMessage[];
+}
+
+/**
+ * Fetch messages for a specific Slack thread since a given timestamp.
+ * Returns messages with matching thread_ts (including the root if ts == thread_ts).
+ */
+export function getThreadMessagesSince(
+  chatJid: string,
+  threadTs: string,
+  sinceTimestamp: string,
+  botPrefix: string,
+  limit: number = 200,
+): NewMessage[] {
+  const sql = `
+    SELECT * FROM (
+      SELECT id, chat_jid, sender, sender_name, content, timestamp, is_from_me, thread_ts
+      FROM messages
+      WHERE chat_jid = ? AND (thread_ts = ? OR id = ?)
+        AND timestamp > ?
+        AND is_bot_message = 0 AND content NOT LIKE ?
+        AND content != '' AND content IS NOT NULL
+      ORDER BY timestamp DESC
+      LIMIT ?
+    ) ORDER BY timestamp
+  `;
+  // The root message has id = `slack-${thread_ts}` and may not have thread_ts set
+  const rootId = `slack-${threadTs}`;
+  return db
+    .prepare(sql)
+    .all(chatJid, threadTs, rootId, sinceTimestamp, `${botPrefix}:%`, limit) as NewMessage[];
 }
 
 export function createTask(
@@ -535,6 +580,30 @@ export function getAllSessions(): Record<string, string> {
     result[row.group_folder] = row.session_id;
   }
   return result;
+}
+
+// --- Thread session accessors ---
+// Key is `<chatJid>:<thread_ts>` — unique per thread per channel
+
+export function getThreadSession(key: string): string | undefined {
+  const row = db
+    .prepare('SELECT session_id FROM thread_sessions WHERE key = ?')
+    .get(key) as { session_id: string } | undefined;
+  return row?.session_id;
+}
+
+export function setThreadSession(key: string, sessionId: string): void {
+  const now = new Date().toISOString();
+  db.prepare(
+    'INSERT OR REPLACE INTO thread_sessions (key, session_id, last_active) VALUES (?, ?, ?)',
+  ).run(key, sessionId, now);
+}
+
+export function touchThreadSession(key: string): void {
+  const now = new Date().toISOString();
+  db.prepare(
+    'UPDATE thread_sessions SET last_active = ? WHERE key = ?',
+  ).run(now, key);
 }
 
 // --- Registered group accessors ---

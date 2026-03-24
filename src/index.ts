@@ -2,11 +2,7 @@ import fs from 'fs';
 import path from 'path';
 
 import { createSlackChannel } from './channels/slack.js';
-import {
-  runAgent,
-  AgentOutput,
-  AvailableGroup,
-} from './agent-manager.js';
+import { runAgent, AgentOutput, AvailableGroup } from './agent-manager.js';
 import {
   ASSISTANT_NAME,
   AGENT_IDLE_TIMEOUT,
@@ -22,10 +18,14 @@ import {
   getMessagesSince,
   getNewMessages,
   getRouterState,
+  getThreadMessagesSince,
+  getThreadSession,
   initDatabase,
   setRegisteredGroup,
   setRouterState,
   setSession,
+  setThreadSession,
+  touchThreadSession,
   storeChatMetadata,
   storeMessage,
 } from './db.js';
@@ -122,7 +122,24 @@ export function _setRegisteredGroups(
   registeredGroups = groups;
 }
 
-async function processGroupMessages(chatJid: string): Promise<boolean> {
+// Separator that won't appear in Slack channel IDs or Slack timestamps
+const THREAD_SEP = '|thread|';
+
+/**
+ * Returns the queue slot key for a given chat/thread.
+ * Threads use `<chatJid>|thread|<thread_ts>` so they run concurrently with the channel slot.
+ */
+function queueKey(chatJid: string, threadTs?: string): string {
+  return threadTs ? `${chatJid}${THREAD_SEP}${threadTs}` : chatJid;
+}
+
+async function processGroupMessages(slotKey: string): Promise<boolean> {
+  // Decode chatJid and optional threadTs from the slot key
+  const sepIdx = slotKey.indexOf(THREAD_SEP);
+  const chatJid = sepIdx === -1 ? slotKey : slotKey.slice(0, sepIdx);
+  const threadTs =
+    sepIdx === -1 ? undefined : slotKey.slice(sepIdx + THREAD_SEP.length);
+
   const group = registeredGroups[chatJid];
   if (!group) return true;
 
@@ -134,12 +151,13 @@ async function processGroupMessages(chatJid: string): Promise<boolean> {
 
   const isMainGroup = group.isMain === true;
 
-  const sinceTimestamp = lastAgentTimestamp[chatJid] || '';
-  const missedMessages = getMessagesSince(
-    chatJid,
-    sinceTimestamp,
-    ASSISTANT_NAME,
-  );
+  // Determine cursor key: threads use `chatJid:thread_ts`, channels use `chatJid`
+  const cursorKey = threadTs ? `${chatJid}:${threadTs}` : chatJid;
+  const sinceTimestamp = lastAgentTimestamp[cursorKey] || '';
+
+  const missedMessages = threadTs
+    ? getThreadMessagesSince(chatJid, threadTs, sinceTimestamp, ASSISTANT_NAME)
+    : getMessagesSince(chatJid, sinceTimestamp, ASSISTANT_NAME);
 
   if (missedMessages.length === 0) return true;
 
@@ -155,23 +173,29 @@ async function processGroupMessages(chatJid: string): Promise<boolean> {
 
   const prompt = formatMessages(missedMessages, TIMEZONE);
 
-  const previousCursor = lastAgentTimestamp[chatJid] || '';
-  lastAgentTimestamp[chatJid] =
+  const previousCursor = lastAgentTimestamp[cursorKey] || '';
+  lastAgentTimestamp[cursorKey] =
     missedMessages[missedMessages.length - 1].timestamp;
   saveState();
 
   logger.info(
-    { group: group.name, messageCount: missedMessages.length },
+    { group: group.name, messageCount: missedMessages.length, threadTs },
     'Processing messages',
   );
+
+  // Resolve session: threads have their own session, channels share group session
+  const threadSessionKey = threadTs ? `${chatJid}:${threadTs}` : undefined;
+  const sessionId = threadSessionKey
+    ? getThreadSession(threadSessionKey)
+    : sessions[group.folder];
 
   let idleTimer: ReturnType<typeof setTimeout> | null = null;
 
   const resetIdleTimer = () => {
     if (idleTimer) clearTimeout(idleTimer);
     idleTimer = setTimeout(() => {
-      logger.debug({ group: group.name }, 'Idle timeout, closing agent stream');
-      queue.closeAgent(chatJid);
+      logger.debug({ group: group.name, threadTs }, 'Idle timeout, closing agent stream');
+      queue.closeAgent(slotKey);
     }, AGENT_IDLE_TIMEOUT);
   };
 
@@ -183,34 +207,39 @@ async function processGroupMessages(chatJid: string): Promise<boolean> {
     group,
     {
       prompt,
-      sessionId: sessions[group.folder],
+      sessionId,
       groupFolder: group.folder,
       chatJid,
       isMain: isMainGroup,
       assistantName: ASSISTANT_NAME,
+      threadTs,
     },
     (handle) => {
-      queue.registerHandle(chatJid, handle, group.folder);
+      queue.registerHandle(slotKey, handle, group.folder);
     },
     async (result: AgentOutput) => {
       if (result.newSessionId) {
-        sessions[group.folder] = result.newSessionId;
-        setSession(group.folder, result.newSessionId);
+        if (threadSessionKey) {
+          setThreadSession(threadSessionKey, result.newSessionId);
+        } else {
+          sessions[group.folder] = result.newSessionId;
+          setSession(group.folder, result.newSessionId);
+        }
       }
 
       if (result.result) {
         const raw = result.result;
         const text = raw.replace(/<internal>[\s\S]*?<\/internal>/g, '').trim();
-        logger.info({ group: group.name }, `Agent output: ${raw.length} chars`);
+        logger.info({ group: group.name, threadTs }, `Agent output: ${raw.length} chars`);
         if (text) {
-          await channel.sendMessage(chatJid, text);
+          await channel.sendMessage(chatJid, text, threadTs);
           outputSentToUser = true;
         }
         resetIdleTimer();
       }
 
       if (result.status === 'success') {
-        queue.notifyIdle(chatJid);
+        queue.notifyIdle(slotKey);
       }
 
       if (result.status === 'error') {
@@ -223,22 +252,30 @@ async function processGroupMessages(chatJid: string): Promise<boolean> {
   if (idleTimer) clearTimeout(idleTimer);
 
   if (output.newSessionId) {
-    sessions[group.folder] = output.newSessionId;
-    setSession(group.folder, output.newSessionId);
+    if (threadSessionKey) {
+      setThreadSession(threadSessionKey, output.newSessionId);
+    } else {
+      sessions[group.folder] = output.newSessionId;
+      setSession(group.folder, output.newSessionId);
+    }
+  }
+
+  if (threadSessionKey) {
+    touchThreadSession(threadSessionKey);
   }
 
   if (output.status === 'error' || hadError) {
     if (outputSentToUser) {
       logger.warn(
-        { group: group.name },
+        { group: group.name, threadTs },
         'Agent error after output was sent, skipping cursor rollback to prevent duplicates',
       );
       return true;
     }
-    lastAgentTimestamp[chatJid] = previousCursor;
+    lastAgentTimestamp[cursorKey] = previousCursor;
     saveState();
     logger.warn(
-      { group: group.name },
+      { group: group.name, threadTs },
       'Agent error, rolled back message cursor for retry',
     );
     return false;
@@ -271,17 +308,24 @@ async function startMessageLoop(): Promise<void> {
         lastTimestamp = newTimestamp;
         saveState();
 
-        const messagesByGroup = new Map<string, NewMessage[]>();
+        // Group by slot key: threads get their own slot (chatJid|thread|thread_ts)
+        const messagesBySlot = new Map<string, NewMessage[]>();
         for (const msg of messages) {
-          const existing = messagesByGroup.get(msg.chat_jid);
+          const slot = queueKey(msg.chat_jid, msg.thread_ts);
+          const existing = messagesBySlot.get(slot);
           if (existing) {
             existing.push(msg);
           } else {
-            messagesByGroup.set(msg.chat_jid, [msg]);
+            messagesBySlot.set(slot, [msg]);
           }
         }
 
-        for (const [chatJid, groupMessages] of messagesByGroup) {
+        for (const [slot, slotMessages] of messagesBySlot) {
+          const sepIdx = slot.indexOf(THREAD_SEP);
+          const chatJid = sepIdx === -1 ? slot : slot.slice(0, sepIdx);
+          const threadTs =
+            sepIdx === -1 ? undefined : slot.slice(sepIdx + THREAD_SEP.length);
+
           const group = registeredGroups[chatJid];
           if (!group) continue;
 
@@ -296,7 +340,7 @@ async function startMessageLoop(): Promise<void> {
 
           if (needsTrigger) {
             const allowlistCfg = loadSenderAllowlist();
-            const hasTrigger = groupMessages.some(
+            const hasTrigger = slotMessages.some(
               (m) =>
                 TRIGGER_PATTERN.test(m.content.trim()) &&
                 (m.is_from_me ||
@@ -305,21 +349,29 @@ async function startMessageLoop(): Promise<void> {
             if (!hasTrigger) continue;
           }
 
-          const allPending = getMessagesSince(
-            chatJid,
-            lastAgentTimestamp[chatJid] || '',
-            ASSISTANT_NAME,
-          );
+          const cursorKey = threadTs ? `${chatJid}:${threadTs}` : chatJid;
+          const allPending = threadTs
+            ? getThreadMessagesSince(
+                chatJid,
+                threadTs,
+                lastAgentTimestamp[cursorKey] || '',
+                ASSISTANT_NAME,
+              )
+            : getMessagesSince(
+                chatJid,
+                lastAgentTimestamp[cursorKey] || '',
+                ASSISTANT_NAME,
+              );
           const messagesToSend =
-            allPending.length > 0 ? allPending : groupMessages;
+            allPending.length > 0 ? allPending : slotMessages;
           const formatted = formatMessages(messagesToSend, TIMEZONE);
 
-          if (queue.sendMessage(chatJid, formatted)) {
+          if (queue.sendMessage(slot, formatted)) {
             logger.debug(
-              { chatJid, count: messagesToSend.length },
+              { chatJid, threadTs, count: messagesToSend.length },
               'Piped messages to active agent',
             );
-            lastAgentTimestamp[chatJid] =
+            lastAgentTimestamp[cursorKey] =
               messagesToSend[messagesToSend.length - 1].timestamp;
             saveState();
             channel
@@ -328,7 +380,7 @@ async function startMessageLoop(): Promise<void> {
                 logger.warn({ chatJid, err }, 'Failed to set typing indicator'),
               );
           } else {
-            queue.enqueueMessageCheck(chatJid);
+            queue.enqueueMessageCheck(slot);
           }
         }
       }
@@ -459,7 +511,10 @@ async function main(): Promise<void> {
           fs.mkdirSync(path.dirname(tasksFile), { recursive: true });
           fs.writeFileSync(tasksFile, JSON.stringify(taskRows, null, 2));
         } catch (err) {
-          logger.warn({ err, group: group.folder }, 'Failed to write tasks snapshot');
+          logger.warn(
+            { err, group: group.folder },
+            'Failed to write tasks snapshot',
+          );
         }
       }
     },
