@@ -1,0 +1,91 @@
+namespace:
+  create: true
+  name: tentacular-kraken
+
+replicaCount: 1
+
+image:
+  repository: ghcr.io/randybias/thekraken2
+  pullPolicy: IfNotPresent
+  tag: ""  # Defaults to .Chart.AppVersion
+
+imagePullSecrets: []
+
+serviceAccount:
+  create: true
+  name: ""
+
+podSecurityContext:
+  fsGroup: 1000
+
+securityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: false  # false: SQLite needs write access to /app/data
+  capabilities:
+    drop:
+      - ALL
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
+
+# Health probe configuration
+livenessProbe:
+  httpGet:
+    path: /healthz
+    port: 3000
+  initialDelaySeconds: 10
+  periodSeconds: 30
+  failureThreshold: 3
+
+readinessProbe:
+  httpGet:
+    path: /healthz
+    port: 3000
+  initialDelaySeconds: 5
+  periodSeconds: 10
+  failureThreshold: 6
+
+persistence:
+  enabled: true
+  size: 1Gi
+  accessMode: ReadWriteOnce
+  storageClass: ""  # Uses cluster default
+
+# Non-secret configuration (ConfigMap)
+config:
+  # Anthropic model to use
+  anthropicModel: "claude-opus-4-6"
+  # Assistant name shown in Slack
+  assistantName: "Kraken"
+  # Timezone for scheduled tasks (defaults to UTC)
+  timezone: "UTC"
+
+# Secrets — set at install time, never committed
+# helm install ... --set secrets.slackBotToken=xoxb-...
+secrets:
+  slackBotToken: ""
+  slackAppToken: ""
+  anthropicApiKey: ""
+  tentacularMcpToken: ""
+  # Optional: reference an existing Secret instead of creating one
+  existingSecret: ""
+
+# tentacular-mcp connection
+mcp:
+  url: "http://tentacular-mcp:8080"
+  # Port for in-cluster NetworkPolicy egress rule
+  port: 8080
+
+networkPolicy:
+  enabled: true
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

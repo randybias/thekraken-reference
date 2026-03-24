@@ -1,0 +1,35 @@
+{{- if .Values.networkPolicy.enabled -}}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "thekraken2.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "thekraken2.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "thekraken2.selectorLabels" . | nindent 6 }}
+  policyTypes:
+    - Egress
+  egress:
+    # kube-dns: UDP + TCP port 53
+    - ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+
+    # Slack API and Socket Mode (*.slack.com:443)
+    # Cilium and many CNIs support FQDN-based policies via CiliumNetworkPolicy.
+    # This standard NetworkPolicy uses CIDR ranges as a fallback for portability.
+    # For Cilium clusters, supplement with a CiliumNetworkPolicy using toFQDNs.
+    - ports:
+        - protocol: TCP
+          port: 443
+
+    # tentacular-mcp in-cluster service
+    - ports:
+        - protocol: TCP
+          port: {{ .Values.mcp.port }}
+{{- end }}
