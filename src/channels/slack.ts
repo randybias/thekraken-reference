@@ -17,9 +17,11 @@ export interface SlackChannelOpts {
 }
 
 export interface SlackChannel {
+  name: string;
   connect(): Promise<void>;
   sendMessage(channelId: string, text: string): Promise<void>;
   isConnected(): boolean;
+  ownsJid(jid: string): boolean;
   setTyping(channelId: string, isTyping: boolean): Promise<void>;
   disconnect(): Promise<void>;
 }
@@ -109,6 +111,13 @@ export function createSlackChannel(opts: SlackChannelOpts): SlackChannel {
   });
 
   return {
+    name: 'slack',
+
+    ownsJid(_jid: string): boolean {
+      // All JIDs in thekraken2 are Slack channel/DM IDs
+      return true;
+    },
+
     async connect() {
       await app.start();
       connected = true;
