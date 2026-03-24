@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 // Mock config before any imports that transitively read it
 vi.mock('./config.js', () => ({
@@ -337,6 +337,56 @@ describe('runAgent — allowedTools', () => {
 
     const opts = mockQuery.mock.calls[0][0].options;
     expect(opts.allowedTools).toContain('mcp__kraken__*');
+  });
+});
+
+// --- env filtering security (HIGH-1) ---
+
+describe('runAgent — env filtering', () => {
+  beforeEach(() => {
+    // Inject secrets into process.env to simulate the host environment
+    process.env.SLACK_BOT_TOKEN = 'xoxb-test-secret';
+    process.env.SLACK_APP_TOKEN = 'xapp-test-secret';
+    process.env.TENTACULAR_MCP_TOKEN = 'mcp-test-secret';
+  });
+
+  afterEach(() => {
+    delete process.env.SLACK_BOT_TOKEN;
+    delete process.env.SLACK_APP_TOKEN;
+    delete process.env.TENTACULAR_MCP_TOKEN;
+  });
+
+  it('does not pass SLACK_BOT_TOKEN to query()', async () => {
+    await runAgent(testGroup, testInput, () => {});
+
+    const opts = mockQuery.mock.calls[0][0].options;
+    expect(opts.env).not.toHaveProperty('SLACK_BOT_TOKEN');
+  });
+
+  it('does not pass SLACK_APP_TOKEN to query()', async () => {
+    await runAgent(testGroup, testInput, () => {});
+
+    const opts = mockQuery.mock.calls[0][0].options;
+    expect(opts.env).not.toHaveProperty('SLACK_APP_TOKEN');
+  });
+
+  it('does not pass TENTACULAR_MCP_TOKEN to query()', async () => {
+    await runAgent(testGroup, testInput, () => {});
+
+    const opts = mockQuery.mock.calls[0][0].options;
+    expect(opts.env).not.toHaveProperty('TENTACULAR_MCP_TOKEN');
+  });
+
+  it('env only contains the expected allowlisted keys', async () => {
+    await runAgent(testGroup, testInput, () => {});
+
+    const opts = mockQuery.mock.calls[0][0].options;
+    const envKeys = Object.keys(opts.env).filter(
+      (k) => opts.env[k] !== undefined,
+    );
+    for (const key of envKeys) {
+      expect(['HOME', 'PATH', 'NODE_PATH', 'ANTHROPIC_API_KEY', 'TZ']).toContain(key);
+    }
   });
 });
 

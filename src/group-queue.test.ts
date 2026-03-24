@@ -12,7 +12,11 @@ vi.mock('./config.js', () => ({
 // Mock agent-manager so AgentHandle import resolves without SDK
 vi.mock('./agent-manager.js', () => ({}));
 
-function makeHandle(): { handle: AgentHandle; sendMessageSpy: ReturnType<typeof vi.fn>; closeSpy: ReturnType<typeof vi.fn> } {
+function makeHandle(): {
+  handle: AgentHandle;
+  sendMessageSpy: ReturnType<typeof vi.fn>;
+  closeSpy: ReturnType<typeof vi.fn>;
+} {
   const sendMessageSpy = vi.fn().mockReturnValue(true);
   const closeSpy = vi.fn();
   const handle: AgentHandle = {

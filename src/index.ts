@@ -194,7 +194,10 @@ async function processGroupMessages(slotKey: string): Promise<boolean> {
   const resetIdleTimer = () => {
     if (idleTimer) clearTimeout(idleTimer);
     idleTimer = setTimeout(() => {
-      logger.debug({ group: group.name, threadTs }, 'Idle timeout, closing agent stream');
+      logger.debug(
+        { group: group.name, threadTs },
+        'Idle timeout, closing agent stream',
+      );
       queue.closeAgent(slotKey);
     }, AGENT_IDLE_TIMEOUT);
   };
@@ -230,7 +233,10 @@ async function processGroupMessages(slotKey: string): Promise<boolean> {
       if (result.result) {
         const raw = result.result;
         const text = raw.replace(/<internal>[\s\S]*?<\/internal>/g, '').trim();
-        logger.info({ group: group.name, threadTs }, `Agent output: ${raw.length} chars`);
+        logger.info(
+          { group: group.name, threadTs },
+          `Agent output: ${raw.length} chars`,
+        );
         if (text) {
           await channel.sendMessage(chatJid, text, threadTs);
           outputSentToUser = true;

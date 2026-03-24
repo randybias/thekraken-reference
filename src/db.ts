@@ -405,7 +405,14 @@ export function getThreadMessagesSince(
   const rootId = `slack-${threadTs}`;
   return db
     .prepare(sql)
-    .all(chatJid, threadTs, rootId, sinceTimestamp, `${botPrefix}:%`, limit) as NewMessage[];
+    .all(
+      chatJid,
+      threadTs,
+      rootId,
+      sinceTimestamp,
+      `${botPrefix}:%`,
+      limit,
+    ) as NewMessage[];
 }
 
 export function createTask(
@@ -601,9 +608,10 @@ export function setThreadSession(key: string, sessionId: string): void {
 
 export function touchThreadSession(key: string): void {
   const now = new Date().toISOString();
-  db.prepare(
-    'UPDATE thread_sessions SET last_active = ? WHERE key = ?',
-  ).run(now, key);
+  db.prepare('UPDATE thread_sessions SET last_active = ? WHERE key = ?').run(
+    now,
+    key,
+  );
 }
 
 // --- Registered group accessors ---

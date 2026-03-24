@@ -19,7 +19,11 @@ export interface SlackChannelOpts {
 export interface SlackChannel {
   name: string;
   connect(): Promise<void>;
-  sendMessage(channelId: string, text: string, threadTs?: string): Promise<void>;
+  sendMessage(
+    channelId: string,
+    text: string,
+    threadTs?: string,
+  ): Promise<void>;
   isConnected(): boolean;
   ownsJid(jid: string): boolean;
   setTyping(channelId: string, isTyping: boolean): Promise<void>;
