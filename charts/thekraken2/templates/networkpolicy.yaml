@@ -12,24 +12,39 @@ spec:
       {{- include "thekraken2.selectorLabels" . | nindent 6 }}
   policyTypes:
     - Egress
+    - Ingress
+  # No ingress rules = deny all inbound traffic.
+  # Kubelet health probes use host networking and bypass NetworkPolicy.
+  ingress: []
   egress:
-    # kube-dns: UDP + TCP port 53
-    - ports:
+    # kube-dns: UDP + TCP port 53 — scoped to kube-dns pods only
+    - to:
+        - namespaceSelector: {}
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
         - protocol: UDP
           port: 53
         - protocol: TCP
           port: 53
 
-    # Slack API and Socket Mode (*.slack.com:443)
-    # Cilium and many CNIs support FQDN-based policies via CiliumNetworkPolicy.
-    # This standard NetworkPolicy uses CIDR ranges as a fallback for portability.
+    # External HTTPS (Slack API, Anthropic API, GitHub)
+    # Standard NetworkPolicy cannot filter by FQDN.
     # For Cilium clusters, supplement with a CiliumNetworkPolicy using toFQDNs.
     - ports:
         - protocol: TCP
           port: 443
 
-    # tentacular-mcp in-cluster service
-    - ports:
+    # tentacular-mcp in-cluster service — scoped to tentacular-system namespace
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: tentacular-system
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: tentacular-mcp
+      ports:
         - protocol: TCP
           port: {{ .Values.mcp.port }}
 {{- end }}

@@ -15,7 +15,12 @@ import {
   McpServerConfig,
 } from '@anthropic-ai/claude-agent-sdk';
 
-import { ASSISTANT_NAME, GROUPS_DIR, TENTACULAR_MCP_URL, TENTACULAR_MCP_TOKEN } from './config.js';
+import {
+  ASSISTANT_NAME,
+  GROUPS_DIR,
+  TENTACULAR_MCP_URL,
+  TENTACULAR_MCP_TOKEN,
+} from './config.js';
 import { logger } from './logger.js';
 import { RegisteredGroup } from './types.js';
 
@@ -202,8 +207,7 @@ function formatTranscriptMarkdown(
   lines.push('');
 
   for (const msg of messages) {
-    const sender =
-      msg.role === 'user' ? 'User' : assistantName || 'Assistant';
+    const sender = msg.role === 'user' ? 'User' : assistantName || 'Assistant';
     const content =
       msg.content.length > 2000
         ? msg.content.slice(0, 2000) + '...'
@@ -355,7 +359,13 @@ export async function runAgent(
           'mcp__kraken__*',
           'mcp__tentacular__*',
         ],
-        env: { ...process.env } as Record<string, string | undefined>,
+        env: {
+          HOME: process.env.HOME,
+          PATH: process.env.PATH,
+          NODE_PATH: process.env.NODE_PATH,
+          ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY,
+          TZ: process.env.TZ,
+        } as Record<string, string | undefined>,
         permissionMode: 'bypassPermissions',
         allowDangerouslySkipPermissions: true,
         settingSources: ['project', 'user'],
@@ -385,7 +395,7 @@ export async function runAgent(
       if (message.type === 'result') {
         const textResult =
           'result' in message
-            ? (message as { result?: string }).result ?? null
+            ? ((message as { result?: string }).result ?? null)
             : null;
         finalResult = textResult;
 
