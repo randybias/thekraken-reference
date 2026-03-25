@@ -429,6 +429,17 @@ async function main(): Promise<void> {
 
   const channelOpts = {
     onMessage: (chatJid: string, msg: NewMessage) => {
+      // Auto-register unknown channels using the default group folder
+      if (!msg.is_from_me && !msg.is_bot_message && !registeredGroups[chatJid]) {
+        registerGroup(chatJid, {
+          name: chatJid,
+          folder: 'default',
+          trigger: `@${ASSISTANT_NAME}`,
+          added_at: new Date().toISOString(),
+          requiresTrigger: true,
+        });
+        logger.info({ chatJid }, 'Auto-registered channel');
+      }
       if (!msg.is_from_me && !msg.is_bot_message && registeredGroups[chatJid]) {
         const cfg = loadSenderAllowlist();
         if (
