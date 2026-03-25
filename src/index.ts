@@ -442,8 +442,7 @@ function recoverPendingMessages(): void {
         'Recovery: skipping unprocessed messages from before restart',
       );
       // Advance cursor past old messages so they aren't replayed
-      lastAgentTimestamp[chatJid] =
-        pending[pending.length - 1].timestamp;
+      lastAgentTimestamp[chatJid] = pending[pending.length - 1].timestamp;
       saveState();
     }
   }

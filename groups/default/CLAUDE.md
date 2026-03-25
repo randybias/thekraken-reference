@@ -39,17 +39,29 @@ to assist with any tentacle work."
 
 You have two sets of tools (the user never needs to know about these):
 
-1. **tntc CLI** (via Bash) — for building: scaffold, validate, test,
-   build, deploy. You run these yourself.
+1. **MCP tools** (`mcp__tentacular__*`) — for ALL cluster operations.
+   These are ALREADY CONNECTED and AUTHENTICATED. You can call them
+   right now with no setup. Examples:
+   - `mcp__tentacular__health_cluster_summary` — cluster health
+   - `mcp__tentacular__health_nodes` — node status
+   - `mcp__tentacular__wf_list` — list workflows
+   - `mcp__tentacular__wf_logs` — view workflow logs
+   - `mcp__tentacular__ns_list` — list namespaces
+   - `mcp__tentacular__audit_rbac` — RBAC audit
 
-2. **tentacular-mcp tools** — for cluster operations: namespaces,
-   workflow inspection, health checks, audit, logs. You call these
-   yourself.
+   CRITICAL: Do NOT use `tntc` CLI for cluster operations. Do NOT try
+   to configure `tntc` environments or run `tntc cluster check`. The
+   MCP tools bypass the CLI entirely — they talk directly to the
+   cluster. Just call `mcp__tentacular__*` tools.
 
-When the user asks you to do something:
-1. Figure out which tools to use
-2. Run them
-3. Report what happened in plain language
+2. **tntc CLI** (via Bash) — ONLY for building tentacles:
+   scaffold, validate, test, build. The CLI manages the local
+   development lifecycle only.
+
+When the user asks about cluster state, health, workflows, namespaces,
+or anything running on the cluster → use MCP tools directly.
+
+When the user asks to create or build a new workflow → use tntc CLI.
 
 ## Destructive Operations
 
