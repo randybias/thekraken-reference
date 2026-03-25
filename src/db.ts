@@ -87,6 +87,15 @@ function createSchema(database: Database.Database): void {
       container_config TEXT,
       requires_trigger INTEGER DEFAULT 1
     );
+    CREATE TABLE IF NOT EXISTS user_tokens (
+      slack_user_id TEXT PRIMARY KEY,
+      access_token TEXT NOT NULL,
+      refresh_token TEXT NOT NULL,
+      expires_at INTEGER NOT NULL,
+      keycloak_sub TEXT,
+      email TEXT,
+      updated_at TEXT NOT NULL
+    );
   `);
 
   // Add context_mode column if it doesn't exist (migration for existing DBs)
@@ -718,6 +727,53 @@ export function getAllRegisteredGroups(): Record<string, RegisteredGroup> {
     };
   }
   return result;
+}
+
+// --- User token accessors (OIDC per-user tokens) ---
+
+export interface UserTokenRow {
+  access_token: string;
+  refresh_token: string;
+  expires_at: number;
+  keycloak_sub: string | null;
+  email: string | null;
+  updated_at: string;
+}
+
+export function getUserToken(slackUserId: string): UserTokenRow | undefined {
+  return db
+    .prepare('SELECT * FROM user_tokens WHERE slack_user_id = ?')
+    .get(slackUserId) as UserTokenRow | undefined;
+}
+
+export function setUserToken(
+  slackUserId: string,
+  token: {
+    access_token: string;
+    refresh_token: string;
+    expires_at: number;
+    keycloak_sub?: string;
+    email?: string;
+  },
+): void {
+  const now = new Date().toISOString();
+  db.prepare(
+    `INSERT OR REPLACE INTO user_tokens
+      (slack_user_id, access_token, refresh_token, expires_at, keycloak_sub, email, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+  ).run(
+    slackUserId,
+    token.access_token,
+    token.refresh_token,
+    token.expires_at,
+    token.keycloak_sub ?? null,
+    token.email ?? null,
+    now,
+  );
+}
+
+export function deleteUserToken(slackUserId: string): void {
+  db.prepare('DELETE FROM user_tokens WHERE slack_user_id = ?').run(slackUserId);
 }
 
 // --- JSON migration ---

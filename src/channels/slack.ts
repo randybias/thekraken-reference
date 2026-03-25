@@ -149,7 +149,9 @@ export function createSlackChannel(opts: SlackChannelOpts): SlackChannel {
 
         // Monitor for disconnects and log them
         recv.client.on('disconnect', () => {
-          logger.warn('Socket Mode disconnected — auto-reconnect should handle this');
+          logger.warn(
+            'Socket Mode disconnected — auto-reconnect should handle this',
+          );
           connected = false;
         });
         recv.client.on('connected', () => {

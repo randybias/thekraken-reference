@@ -12,3 +12,5 @@ data:
   TZ: {{ .Values.config.timezone | quote }}
   KRAKEN_DATA_DIR: "/app/data"
   KRAKEN_AUDIT_DIR: "/app/data/audit"
+  OIDC_ISSUER: {{ .Values.oidc.issuer | quote }}
+  OIDC_CLIENT_ID: {{ .Values.oidc.clientId | quote }}

@@ -5,7 +5,6 @@ vi.mock('./config.js', () => ({
   ASSISTANT_NAME: 'Kraken',
   GROUPS_DIR: '/tmp/test-groups',
   TENTACULAR_MCP_URL: '',
-  TENTACULAR_MCP_TOKEN: '',
 }));
 
 // Mock logger
@@ -347,13 +346,13 @@ describe('runAgent — env filtering', () => {
     // Inject secrets into process.env to simulate the host environment
     process.env.SLACK_BOT_TOKEN = 'xoxb-test-secret';
     process.env.SLACK_APP_TOKEN = 'xapp-test-secret';
-    process.env.TENTACULAR_MCP_TOKEN = 'mcp-test-secret';
+    process.env.OIDC_CLIENT_SECRET = 'oidc-secret';
   });
 
   afterEach(() => {
     delete process.env.SLACK_BOT_TOKEN;
     delete process.env.SLACK_APP_TOKEN;
-    delete process.env.TENTACULAR_MCP_TOKEN;
+    delete process.env.OIDC_CLIENT_SECRET;
   });
 
   it('does not pass SLACK_BOT_TOKEN to query()', async () => {
@@ -370,11 +369,11 @@ describe('runAgent — env filtering', () => {
     expect(opts.env).not.toHaveProperty('SLACK_APP_TOKEN');
   });
 
-  it('does not pass TENTACULAR_MCP_TOKEN to query()', async () => {
+  it('does not pass OIDC_CLIENT_SECRET to query()', async () => {
     await runAgent(testGroup, testInput, () => {});
 
     const opts = mockQuery.mock.calls[0][0].options;
-    expect(opts.env).not.toHaveProperty('TENTACULAR_MCP_TOKEN');
+    expect(opts.env).not.toHaveProperty('OIDC_CLIENT_SECRET');
   });
 
   it('env only contains the expected allowlisted keys', async () => {

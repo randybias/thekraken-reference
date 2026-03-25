@@ -7,7 +7,6 @@ import { readEnvFile } from './env.js';
 const envConfig = readEnvFile([
   'ASSISTANT_NAME',
   'TENTACULAR_MCP_URL',
-  'TENTACULAR_MCP_TOKEN',
 ]);
 
 export const ASSISTANT_NAME =
@@ -47,8 +46,6 @@ export const MAX_CONCURRENT_AGENTS = Math.max(
 // Tentacular MCP server
 export const TENTACULAR_MCP_URL =
   process.env.TENTACULAR_MCP_URL || envConfig.TENTACULAR_MCP_URL || '';
-export const TENTACULAR_MCP_TOKEN =
-  process.env.TENTACULAR_MCP_TOKEN || envConfig.TENTACULAR_MCP_TOKEN || '';
 
 function escapeRegex(str: string): string {
   return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

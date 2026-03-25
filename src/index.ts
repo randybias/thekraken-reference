@@ -41,6 +41,13 @@ import {
 } from './sender-allowlist.js';
 import { startSchedulerLoop } from './task-scheduler.js';
 import { startHealthServer, setSlackConnected } from './health.js';
+import {
+  initiateDeviceAuth,
+  pollForToken,
+  storeTokenForUser,
+  getValidTokenForUser,
+  DeviceAuthResponse,
+} from './oidc.js';
 import { Channel, NewMessage, RegisteredGroup } from './types.js';
 import { logger } from './logger.js';
 
@@ -52,6 +59,12 @@ let sessions: Record<string, string> = {};
 let registeredGroups: Record<string, RegisteredGroup> = {};
 let lastAgentTimestamp: Record<string, string> = {};
 let messageLoopRunning = false;
+
+/**
+ * Tracks Slack users who have an in-flight device auth poll.
+ * Key: slack user ID. Prevents launching duplicate auth flows for the same user.
+ */
+const pendingAuthUsers = new Set<string>();
 
 const channels: Channel[] = [];
 const queue = new GroupQueue();
@@ -223,6 +236,71 @@ async function processGroupMessages(slotKey: string): Promise<boolean> {
     }, AGENT_IDLE_TIMEOUT);
   };
 
+  // --- Per-user OIDC auth check ---
+  // Extract the triggering user's Slack ID from the first non-bot message.
+  const triggerMsg = missedMessages.find((m) => !m.is_from_me && !m.is_bot_message);
+  const slackUserId = triggerMsg?.sender;
+
+  let userToken: string | undefined;
+  if (slackUserId && slackUserId !== 'unknown') {
+    let token: string | null = null;
+    try {
+      token = await getValidTokenForUser(slackUserId);
+    } catch (err) {
+      logger.warn({ slackUserId, err }, 'OIDC token check failed');
+    }
+
+    if (token !== null) {
+      // Valid token — proceed to agent (empty string means OIDC not configured)
+      userToken = token || undefined;
+    } else if (!pendingAuthUsers.has(slackUserId)) {
+      // No valid token and no pending auth — initiate device flow in background
+      pendingAuthUsers.add(slackUserId);
+      logger.info({ slackUserId }, 'OIDC device auth required, sending login link');
+
+      initiateDeviceAuth()
+        .then(async (flow: DeviceAuthResponse) => {
+          const loginUrl = flow.verification_uri_complete ?? flow.verification_uri;
+          const loginMsg =
+            `To use Tentacular tools, you need to authenticate.\n` +
+            `Open this link and enter code *${flow.user_code}*:\n${loginUrl}\n` +
+            `_(This link expires in ${Math.floor(flow.expires_in / 60)} minutes)_`;
+          await channel.sendMessage(chatJid, loginMsg, replyThreadTs);
+
+          const tokens = await pollForToken(
+            flow.device_code,
+            flow.interval,
+            flow.expires_in,
+          );
+          storeTokenForUser(slackUserId, tokens);
+          logger.info({ slackUserId }, 'OIDC auth complete, queuing slot for retry');
+          queue.enqueueMessageCheck(slotKey);
+        })
+        .catch((err) => {
+          const msg =
+            err instanceof Error && err.message.includes('deadline')
+              ? 'Authentication timed out. Please try your message again to get a new login link.'
+              : 'Authentication failed. Please try your message again.';
+          logger.warn({ slackUserId, err }, 'OIDC device auth failed');
+          channel.sendMessage(chatJid, msg, replyThreadTs).catch(() => {});
+        })
+        .finally(() => {
+          pendingAuthUsers.delete(slackUserId);
+        });
+
+      // Roll back cursor — messages not yet processed
+      lastAgentTimestamp[cursorKey] = previousCursor;
+      saveState();
+      return true;
+    } else {
+      // Auth already in flight for this user — skip silently, poll will retry
+      lastAgentTimestamp[cursorKey] = previousCursor;
+      saveState();
+      return true;
+    }
+  }
+  // --- End OIDC auth check ---
+
   await channel.setTyping?.(chatJid, true);
   let hadError = false;
   let outputSentToUser = false;
@@ -237,6 +315,7 @@ async function processGroupMessages(slotKey: string): Promise<boolean> {
       isMain: isMainGroup,
       assistantName: ASSISTANT_NAME,
       threadTs: replyThreadTs,
+      userToken,
     },
     (handle) => {
       queue.registerHandle(slotKey, handle, group.folder);

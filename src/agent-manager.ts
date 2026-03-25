@@ -19,7 +19,6 @@ import {
   ASSISTANT_NAME,
   GROUPS_DIR,
   TENTACULAR_MCP_URL,
-  TENTACULAR_MCP_TOKEN,
 } from './config.js';
 import { logger } from './logger.js';
 import { RegisteredGroup } from './types.js';
@@ -37,6 +36,8 @@ export interface AgentInput {
   isScheduledTask?: boolean;
   assistantName?: string;
   threadTs?: string;
+  /** Per-user OIDC access token. When present, used as the Bearer token for tentacular-mcp. */
+  userToken?: string;
 }
 
 export interface AgentOutput {
@@ -315,12 +316,12 @@ export async function runAgent(
     },
   };
 
-  if (TENTACULAR_MCP_URL && TENTACULAR_MCP_TOKEN) {
+  if (TENTACULAR_MCP_URL && input.userToken) {
     mcpServers['tentacular'] = {
       type: 'http' as const,
       url: TENTACULAR_MCP_URL,
       headers: {
-        Authorization: `Bearer ${TENTACULAR_MCP_TOKEN}`,
+        Authorization: `Bearer ${input.userToken}`,
       },
     };
   }

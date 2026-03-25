@@ -73,7 +73,7 @@ secrets:
   slackBotToken: ""
   slackAppToken: ""
   anthropicApiKey: ""
-  tentacularMcpToken: ""
+  oidcClientSecret: ""
   # Optional: reference an existing Secret instead of creating one
   existingSecret: ""
 
@@ -82,6 +82,14 @@ mcp:
   url: "http://tentacular-mcp:8080"
   # Port for in-cluster NetworkPolicy egress rule
   port: 8080
+
+# OIDC configuration for per-user authentication via Keycloak device auth flow.
+# issuer and clientId are non-sensitive — clientSecret goes in secrets above.
+# NOTE: The Keycloak client must be confidential type with device authorization enabled.
+#   Client Settings → Advanced → OAuth 2.0 Device Authorization Grant Enabled
+oidc:
+  issuer: ""    # e.g. https://keycloak.example.com/realms/tentacular
+  clientId: ""  # OIDC client ID (confidential client)
 
 networkPolicy:
   enabled: true

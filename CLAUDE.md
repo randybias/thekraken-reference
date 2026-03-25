@@ -34,7 +34,9 @@ Set at runtime via environment variables or `.env` file:
 | `SLACK_APP_TOKEN` | Slack app-level token for Socket Mode (`xapp-...`) |
 | `ANTHROPIC_API_KEY` | Anthropic API key |
 | `TENTACULAR_MCP_URL` | URL of tentacular-mcp in-cluster server (optional) |
-| `TENTACULAR_MCP_TOKEN` | Bearer token for tentacular-mcp (optional) |
+| `OIDC_ISSUER` | Keycloak realm URL (e.g. `https://keycloak.example.com/realms/tentacular`) |
+| `OIDC_CLIENT_ID` | OIDC confidential client ID |
+| `OIDC_CLIENT_SECRET` | OIDC confidential client secret |
 
 ## Development
 
@@ -52,7 +54,10 @@ helm install thekraken2 ./charts/thekraken2 \
   --set secrets.slackBotToken=xoxb-... \
   --set secrets.slackAppToken=xapp-... \
   --set secrets.anthropicApiKey=sk-ant-... \
-  --set mcp.url=http://tentacular-mcp:8080
+  --set mcp.url=http://tentacular-mcp:8080 \
+  --set oidc.issuer=https://keycloak.example.com/realms/tentacular \
+  --set oidc.clientId=thekraken2 \
+  --set secrets.oidcClientSecret=...
 ```
 
 Data (SQLite, IPC dirs, conversation archives) is persisted to a 1Gi PVC mounted at `/app/data`.
