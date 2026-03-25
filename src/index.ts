@@ -523,26 +523,24 @@ async function startMessageLoop(): Promise<void> {
 }
 
 function recoverPendingMessages(): void {
-  // On restart, skip old unprocessed messages and advance cursors.
-  // The bot is real-time — replaying old messages after a restart causes
-  // stale session errors and blocks new conversations.
+  // Clear Claude sessions — they're ephemeral and don't survive restarts.
+  // Message cursors are LEFT IN PLACE so unprocessed messages get picked up.
+  for (const folder of Object.keys(sessions)) {
+    delete sessions[folder];
+  }
+
+  // Enqueue message checks for all registered groups so the message loop
+  // picks up anything that was in the DB before the restart.
   for (const [chatJid] of Object.entries(registeredGroups)) {
     const sinceTimestamp = lastAgentTimestamp[chatJid] || '';
     const pending = getMessagesSince(chatJid, sinceTimestamp, ASSISTANT_NAME);
     if (pending.length > 0) {
       logger.info(
-        { group: chatJid, skippedCount: pending.length },
-        'Recovery: skipping unprocessed messages from before restart',
+        { group: chatJid, pendingCount: pending.length },
+        'Recovery: found unprocessed messages, will process',
       );
-      // Advance cursor past old messages so they aren't replayed
-      lastAgentTimestamp[chatJid] = pending[pending.length - 1].timestamp;
-      saveState();
+      queue.enqueueMessageCheck(chatJid);
     }
-  }
-  // Clear all saved sessions — they won't survive a pod restart anyway
-  // (Claude sessions are ephemeral)
-  for (const folder of Object.keys(sessions)) {
-    delete sessions[folder];
   }
 }
 

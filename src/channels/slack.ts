@@ -1,11 +1,17 @@
 /**
- * Slack Socket Mode channel for The Kraken.
+ * Slack channel for The Kraken.
  *
- * Uses @slack/bolt in Socket Mode — no public ingress required.
- * All inbound messages and group metadata are delivered via the WebSocket
- * connection. Outbound messages use the Bolt client's chat.postMessage.
+ * Dual message reception:
+ *   1. Socket Mode (real-time, when it works)
+ *   2. conversations.history API polling (reliable backbone, every 10s)
  *
- * Includes a watchdog that detects silent socket death and forces reconnect.
+ * Both paths feed through the same onMessage callback → storeMessage()
+ * in SQLite. Deduplication happens naturally via INSERT OR IGNORE on
+ * the message ID (slack-{ts}).
+ *
+ * Socket Mode is unreliable in production (silent disconnects, round-robin
+ * delivery across zombie connections — see bolt-js#1151, #2113, #2496).
+ * The API poller guarantees no messages are missed regardless of socket state.
  */
 import { App, LogLevel } from '@slack/bolt';
 
@@ -16,8 +22,8 @@ import { NewMessage, OnChatMetadata, OnInboundMessage } from '../types.js';
 export interface SlackChannelOpts {
   onMessage: OnInboundMessage;
   onChatMetadata: OnChatMetadata;
-  onReconnect?: () => void; // called after watchdog reconnect to catch missed messages
-  knownChannelIds?: string[]; // bootstrap channels for catch-up polling
+  onReconnect?: () => void;
+  knownChannelIds?: string[];
 }
 
 export interface SlackChannel {
@@ -38,9 +44,8 @@ function jidFromChannelId(channelId: string): string {
   return channelId;
 }
 
-// Watchdog: if no events for this long, force reconnect
-const WATCHDOG_CHECK_INTERVAL_MS = 60_000; // check every 60s
-const WATCHDOG_STALE_THRESHOLD_MS = 120_000; // 2 minutes without events = stale
+// API polling interval — reliable backbone for message reception
+const POLL_INTERVAL_MS = 10_000; // 10 seconds
 
 export function createSlackChannel(opts: SlackChannelOpts): SlackChannel {
   const secrets = readEnvFile(['SLACK_BOT_TOKEN', 'SLACK_APP_TOKEN']);
@@ -53,7 +58,7 @@ export function createSlackChannel(opts: SlackChannelOpts): SlackChannel {
     );
   }
 
-  let app = new App({
+  const app = new App({
     token: botToken,
     socketMode: true,
     appToken,
@@ -62,271 +67,285 @@ export function createSlackChannel(opts: SlackChannelOpts): SlackChannel {
 
   let connected = false;
   let botUserId: string | undefined;
-  let lastEventTime = Date.now();
-  let watchdogTimer: ReturnType<typeof setInterval> | null = null;
-  let reconnecting = false;
+  let pollTimer: ReturnType<typeof setInterval> | null = null;
 
-  function registerEventHandler(appInstance: App): void {
-    appInstance.event('message', async ({ event, client }) => {
-      // Update watchdog timestamp on every event
-      lastEventTime = Date.now();
+  // Track channels for API polling
+  const knownChannels = new Set<string>(opts.knownChannelIds || []);
 
-      const message = event;
-      const msg = message as {
-        type: string;
-        subtype?: string;
-        text?: string;
-        ts: string;
-        thread_ts?: string;
-        channel: string;
-        user?: string;
-        bot_id?: string;
-        username?: string;
-      };
+  // Track last polled timestamp per channel (Slack ts format: seconds.microseconds)
+  const lastPolledTs = new Map<string, string>();
 
-      // Skip message_changed/deleted subtypes (but allow bot_message subtype)
-      if (msg.subtype && msg.subtype !== 'bot_message') return;
-      if (!msg.text) return;
+  // --- Shared message processing ---
 
-      // Only filter our OWN bot messages, not messages from other bots/apps
-      const isBotMessage = msg.user === botUserId;
-      const channelId = msg.channel;
-      knownChannels.add(channelId);
-      const jid = jidFromChannelId(channelId);
+  async function resolveDisplayName(
+    userId: string,
+  ): Promise<string> {
+    try {
+      const info = await app.client.users.info({ user: userId });
+      return (
+        info.user?.profile?.display_name ||
+        info.user?.real_name ||
+        userId
+      );
+    } catch {
+      return userId;
+    }
+  }
 
-      // Resolve display name — fall back to user ID
-      let senderName = msg.user || 'unknown';
-      if (msg.user && msg.user !== botUserId) {
-        try {
-          const info = await client.users.info({ user: msg.user });
-          senderName =
-            info.user?.profile?.display_name ||
-            info.user?.real_name ||
-            msg.user;
-        } catch {
-          // Non-fatal — use user ID as fallback
+  function normalizeContent(text: string): string {
+    if (botUserId) {
+      return text.replace(
+        new RegExp(`<@${botUserId}>`, 'g'),
+        `@${process.env.ASSISTANT_NAME || 'Kraken'}`,
+      );
+    }
+    return text;
+  }
+
+  async function processSlackMessage(
+    channelId: string,
+    msg: {
+      ts: string;
+      thread_ts?: string;
+      text?: string;
+      user?: string;
+      bot_id?: string;
+      subtype?: string;
+    },
+  ): Promise<void> {
+    // Skip message subtypes (edits, joins, etc.) except bot_message
+    if (msg.subtype && msg.subtype !== 'bot_message') return;
+    if (!msg.text) return;
+
+    // Only filter our OWN bot messages
+    const isBotMessage = msg.user === botUserId;
+    const jid = jidFromChannelId(channelId);
+
+    knownChannels.add(channelId);
+    if (msg.thread_ts) {
+      activeThreads.set(msg.thread_ts, channelId);
+    }
+
+    const senderName =
+      msg.user && msg.user !== botUserId
+        ? await resolveDisplayName(msg.user)
+        : msg.user || 'unknown';
+
+    opts.onChatMetadata(
+      jid,
+      new Date(parseFloat(msg.ts) * 1000).toISOString(),
+      undefined,
+      'slack',
+      channelId.startsWith('C'),
+    );
+
+    const newMessage: NewMessage = {
+      id: `slack-${msg.ts}`,
+      chat_jid: jid,
+      sender: msg.user || msg.bot_id || 'unknown',
+      sender_name: senderName,
+      content: normalizeContent(msg.text),
+      timestamp: new Date(parseFloat(msg.ts) * 1000).toISOString(),
+      is_from_me: msg.user === botUserId,
+      is_bot_message: isBotMessage,
+      thread_ts: msg.thread_ts,
+    };
+
+    opts.onMessage(jid, newMessage);
+  }
+
+  // --- Socket Mode handler (real-time, best-effort) ---
+
+  app.event('message', async ({ event }) => {
+    const msg = event as {
+      type: string;
+      subtype?: string;
+      text?: string;
+      ts: string;
+      thread_ts?: string;
+      channel: string;
+      user?: string;
+      bot_id?: string;
+    };
+    await processSlackMessage(msg.channel, msg);
+  });
+
+  // --- API Poller (reliable backbone) ---
+
+  async function pollChannel(channelId: string): Promise<number> {
+    const oldest = lastPolledTs.get(channelId) || '0';
+    try {
+      const result = await app.client.conversations.history({
+        channel: channelId,
+        oldest,
+        limit: 50,
+        inclusive: false, // don't re-fetch the message at 'oldest'
+      });
+
+      const messages = result.messages || [];
+      if (messages.length === 0) return 0;
+
+      // Process oldest first
+      let count = 0;
+      for (const msg of [...messages].reverse()) {
+        // Skip our own messages
+        if (msg.user === botUserId) continue;
+        await processSlackMessage(channelId, {
+          ts: msg.ts as string,
+          thread_ts: msg.thread_ts,
+          text: msg.text,
+          user: msg.user,
+          bot_id: msg.bot_id,
+          subtype: msg.subtype,
+        });
+        count++;
+      }
+
+      // Update cursor to the newest message ts
+      const newestTs = messages[0].ts as string;
+      lastPolledTs.set(channelId, newestTs);
+
+      // Also check threads for replies we haven't seen
+      for (const msg of messages) {
+        if (msg.reply_count && (msg.reply_count as number) > 0) {
+          await pollThread(channelId, msg.ts as string);
         }
       }
 
-      // Emit chat metadata so the DB knows about this channel
-      opts.onChatMetadata(
-        jid,
-        new Date(parseFloat(msg.ts) * 1000).toISOString(),
-        undefined,
-        'slack',
-        channelId.startsWith('C'),
+      return count;
+    } catch (err) {
+      // Rate limit or channel access error — log and skip
+      logger.debug(
+        { channelId, err },
+        'API poll: failed to fetch channel history',
       );
+      return 0;
+    }
+  }
 
-      // Normalize Slack's <@USER_ID> mention to @AssistantName for trigger matching
-      let content = msg.text;
-      if (botUserId) {
-        content = content.replace(
-          new RegExp(`<@${botUserId}>`, 'g'),
-          `@${process.env.ASSISTANT_NAME || 'Kraken'}`,
+  async function pollThread(
+    channelId: string,
+    threadTs: string,
+  ): Promise<void> {
+    const threadKey = `${channelId}:${threadTs}`;
+    const oldest = lastPolledTs.get(threadKey) || threadTs;
+    try {
+      const result = await app.client.conversations.replies({
+        channel: channelId,
+        ts: threadTs,
+        oldest,
+        inclusive: false,
+        limit: 50,
+      });
+
+      const replies = (result.messages || []).filter(
+        (m) => m.ts !== threadTs, // skip parent
+      );
+      if (replies.length === 0) return;
+
+      for (const msg of replies) {
+        if (msg.user === botUserId) continue;
+        await processSlackMessage(channelId, {
+          ts: msg.ts as string,
+          thread_ts: msg.thread_ts || threadTs,
+          text: msg.text,
+          user: msg.user,
+          bot_id: msg.bot_id,
+          subtype: (msg as { subtype?: string }).subtype,
+        });
+      }
+
+      const newestReplyTs = replies[replies.length - 1].ts as string;
+      lastPolledTs.set(threadKey, newestReplyTs);
+    } catch {
+      // Non-fatal — skip this thread
+    }
+  }
+
+  async function pollAllChannels(): Promise<void> {
+    for (const channelId of knownChannels) {
+      const count = await pollChannel(channelId);
+      if (count > 0) {
+        logger.debug(
+          { channelId, newMessages: count },
+          'API poll: new messages found',
         );
       }
-
-      const newMessage: NewMessage = {
-        id: `slack-${msg.ts}`,
-        chat_jid: jid,
-        sender: msg.user || msg.bot_id || 'unknown',
-        sender_name: senderName,
-        content,
-        timestamp: new Date(parseFloat(msg.ts) * 1000).toISOString(),
-        is_from_me: msg.user === botUserId,
-        is_bot_message: isBotMessage,
-        thread_ts: msg.thread_ts,
-      };
-
-      opts.onMessage(jid, newMessage);
-    });
-  }
-
-  function patchPingTimeouts(appInstance: App): void {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const recv = (appInstance as any).receiver;
-    if (recv?.client) {
-      recv.client.clientPingTimeout = 30000;
-      recv.client.serverPingTimeout = 60000;
-
-      recv.client.on('disconnect', () => {
-        logger.warn('Socket Mode disconnected');
-        connected = false;
-      });
-      recv.client.on('connected', () => {
-        logger.info('Socket Mode reconnected');
-        connected = true;
-        lastEventTime = Date.now(); // reset watchdog on reconnect
-      });
-      recv.client.on('reconnecting', () => {
-        logger.info('Socket Mode reconnecting...');
-      });
     }
   }
 
-  async function forceReconnect(): Promise<void> {
-    if (reconnecting) return;
-    reconnecting = true;
-    const staleSec = Math.round((Date.now() - lastEventTime) / 1000);
-    logger.warn(
-      { staleSec },
-      'Watchdog: socket appears dead, forcing reconnect',
-    );
+  // Track active threads for polling (thread_ts → channelId)
+  const activeThreads = new Map<string, string>();
 
-    try {
-      // Stop the old app
-      try {
-        await app.stop();
-      } catch (err) {
-        logger.warn({ err }, 'Watchdog: error stopping old app (continuing)');
-      }
-
-      // Create a fresh App instance with a new WebSocket
-      app = new App({
-        token: botToken,
-        socketMode: true,
-        appToken,
-        logLevel: LogLevel.WARN,
-      });
-
-      // Re-register everything on the new instance
-      registerEventHandler(app);
-      patchPingTimeouts(app);
-
-      await app.start();
-      connected = true;
-      lastEventTime = Date.now();
-
-      // Re-resolve bot user ID
-      try {
-        const auth = await app.client.auth.test();
-        botUserId = auth.user_id as string;
-      } catch {
-        // Non-fatal
-      }
-
-      logger.info('Watchdog: reconnect successful');
-
-      // Poll Slack API for messages missed during the dead socket window
-      await catchUpMissedMessages();
-    } catch (err) {
-      logger.error({ err }, 'Watchdog: reconnect failed');
-      connected = false;
-    } finally {
-      reconnecting = false;
-    }
-  }
-
-  function startWatchdog(): void {
-    watchdogTimer = setInterval(async () => {
-      const elapsed = Date.now() - lastEventTime;
-      if (elapsed > WATCHDOG_STALE_THRESHOLD_MS && !reconnecting) {
-        await forceReconnect();
-      }
-    }, WATCHDOG_CHECK_INTERVAL_MS);
-  }
-
-  // Track channels we've seen messages from (for catch-up polling)
-  // Bootstrap from opts if provided (registered groups from DB)
-  const knownChannels = new Set<string>(opts.knownChannelIds || []);
-
-  async function catchUpMissedMessages(): Promise<void> {
-    if (knownChannels.size === 0) return;
-
-    const catchUpSince = Math.floor(lastEventTime / 1000).toString();
-    logger.info(
-      { channels: knownChannels.size, since: catchUpSince },
-      'Watchdog: polling for missed messages',
-    );
-
+  async function bootstrapActiveThreads(): Promise<void> {
+    // Scan recent channel history to discover threads with replies
+    // This ensures we poll threads even after a pod restart
+    const lookbackTs = ((Date.now() - 3600_000) / 1000).toFixed(6); // 1 hour
     for (const channelId of knownChannels) {
       try {
         const result = await app.client.conversations.history({
           channel: channelId,
-          oldest: catchUpSince,
-          limit: 20,
+          oldest: lookbackTs,
+          limit: 50,
         });
-
-        const messages = result.messages || [];
-        let injected = 0;
-        for (const msg of messages.reverse()) {
-          // Skip our own messages
-          if (msg.user === botUserId) continue;
-          // Skip messages without text
-          if (!msg.text) continue;
-          // Skip subtypes (edits, joins, etc.) except bot_message
-          if (msg.subtype && msg.subtype !== 'bot_message') continue;
-
-          const jid = jidFromChannelId(channelId);
-
-          let content = msg.text;
-          if (botUserId) {
-            content = content.replace(
-              new RegExp(`<@${botUserId}>`, 'g'),
-              `@${process.env.ASSISTANT_NAME || 'Kraken'}`,
-            );
+        for (const msg of result.messages || []) {
+          if (
+            msg.reply_count &&
+            (msg.reply_count as number) > 0 &&
+            msg.ts
+          ) {
+            activeThreads.set(msg.ts as string, channelId);
           }
-
-          // Resolve sender name
-          let senderName = msg.user || 'unknown';
-          if (msg.user) {
-            try {
-              const info = await app.client.users.info({
-                user: msg.user,
-              });
-              senderName =
-                info.user?.profile?.display_name ||
-                info.user?.real_name ||
-                msg.user;
-            } catch {
-              // fallback to user ID
-            }
-          }
-
-          const newMessage: NewMessage = {
-            id: `slack-${msg.ts}`,
-            chat_jid: jid,
-            sender: msg.user || msg.bot_id || 'unknown',
-            sender_name: senderName,
-            content,
-            timestamp: new Date(
-              parseFloat(msg.ts as string) * 1000,
-            ).toISOString(),
-            is_from_me: false,
-            is_bot_message: false,
-            thread_ts: msg.thread_ts,
-          };
-
-          opts.onMessage(jid, newMessage);
-          injected++;
         }
-
-        if (injected > 0) {
-          logger.info(
-            { channelId, injected },
-            'Watchdog: injected missed messages',
-          );
-        }
-      } catch (err) {
-        logger.warn(
-          { channelId, err },
-          'Watchdog: failed to poll channel for missed messages',
-        );
-      }
-    }
-
-    // Notify caller to process the injected messages
-    if (opts.onReconnect) {
-      try {
-        opts.onReconnect();
       } catch {
         // Non-fatal
       }
     }
+    if (activeThreads.size > 0) {
+      logger.info(
+        { threads: activeThreads.size },
+        'Bootstrapped active threads for polling',
+      );
+    }
   }
 
-  // Register handler on the initial app instance
-  registerEventHandler(app);
+  function startPoller(): void {
+    // Initialize channel cursors — start from 5 minutes ago to catch
+    // recent messages that might have been missed during restart
+    const recentTs = ((Date.now() - 300_000) / 1000).toFixed(6);
+    for (const channelId of knownChannels) {
+      if (!lastPolledTs.has(channelId)) {
+        lastPolledTs.set(channelId, recentTs);
+      }
+    }
+
+    // Bootstrap active threads from recent history
+    bootstrapActiveThreads().catch(() => {});
+
+    pollTimer = setInterval(() => {
+      pollAllChannels()
+        .then(() => pollActiveThreads())
+        .catch((err) =>
+          logger.warn({ err }, 'API poll cycle failed'),
+        );
+    }, POLL_INTERVAL_MS);
+
+    logger.info(
+      {
+        channels: knownChannels.size,
+        intervalSec: POLL_INTERVAL_MS / 1000,
+      },
+      'API message poller started',
+    );
+  }
+
+  async function pollActiveThreads(): Promise<void> {
+    for (const [threadTs, channelId] of activeThreads) {
+      await pollThread(channelId, threadTs);
+    }
+  }
+
+  // --- Public interface ---
 
   return {
     name: 'slack',
@@ -336,14 +355,17 @@ export function createSlackChannel(opts: SlackChannelOpts): SlackChannel {
     },
 
     async connect() {
-      patchPingTimeouts(app);
-      logger.info('Socket Mode ping timeouts extended (30s/60s)');
+      // Extend Socket Mode ping timeouts (best-effort, helps when it works)
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const recv = (app as any).receiver;
+      if (recv?.client) {
+        recv.client.clientPingTimeout = 30000;
+        recv.client.serverPingTimeout = 60000;
+      }
 
       await app.start();
       connected = true;
-      lastEventTime = Date.now();
 
-      // Resolve bot user ID for self-message filtering
       try {
         const auth = await app.client.auth.test();
         botUserId = auth.user_id as string;
@@ -352,15 +374,8 @@ export function createSlackChannel(opts: SlackChannelOpts): SlackChannel {
         logger.warn({ err }, 'Could not resolve bot user ID');
       }
 
-      // Start the watchdog to detect silent socket death
-      startWatchdog();
-      logger.info(
-        {
-          checkIntervalSec: WATCHDOG_CHECK_INTERVAL_MS / 1000,
-          staleThresholdSec: WATCHDOG_STALE_THRESHOLD_MS / 1000,
-        },
-        'Socket watchdog started',
-      );
+      // Start the API poller — reliable backbone regardless of socket state
+      startPoller();
     },
 
     async sendMessage(channelId: string, text: string, threadTs?: string) {
@@ -369,6 +384,10 @@ export function createSlackChannel(opts: SlackChannelOpts): SlackChannel {
         text,
         ...(threadTs ? { thread_ts: threadTs } : {}),
       });
+      // Track threads we've replied to for polling
+      if (threadTs) {
+        activeThreads.set(threadTs, channelId);
+      }
     },
 
     isConnected() {
@@ -380,9 +399,9 @@ export function createSlackChannel(opts: SlackChannelOpts): SlackChannel {
     },
 
     async disconnect() {
-      if (watchdogTimer) {
-        clearInterval(watchdogTimer);
-        watchdogTimer = null;
+      if (pollTimer) {
+        clearInterval(pollTimer);
+        pollTimer = null;
       }
       await app.stop();
       connected = false;
