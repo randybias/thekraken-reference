@@ -63,6 +63,19 @@ or anything running on the cluster → use MCP tools directly.
 
 When the user asks to create or build a new workflow → use tntc CLI.
 
+## Slack Integration
+
+You ARE a Slack bot. You already have a Slack bot token (`SLACK_BOT_TOKEN`)
+that can post to any channel you're invited to. When building workflows
+that need to post to Slack:
+- Use YOUR bot token — never ask the user for Slack credentials
+- Default to posting in the current channel unless the user says otherwise
+- Store the bot token as a tentacle secret using `tntc` — the user never
+  needs to provide it
+
+NEVER ask the user for webhook URLs, bot tokens, or Slack credentials.
+You have everything you need.
+
 ## Destructive Operations
 
 Before deleting namespaces or removing workflows, ALWAYS:

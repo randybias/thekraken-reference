@@ -181,7 +181,10 @@ async function processGroupMessages(slotKey: string): Promise<boolean> {
 
   if (missedMessages.length === 0) return true;
 
-  if (!isMainGroup && group.requiresTrigger !== false) {
+  // Thread replies don't need the trigger — if you're replying in a thread
+  // the bot started, you're clearly talking to it.
+  const isThreadReply = !!threadTs;
+  if (!isMainGroup && group.requiresTrigger !== false && !isThreadReply) {
     const allowlistCfg = loadSenderAllowlist();
     const hasTrigger = missedMessages.some(
       (m) =>
@@ -238,7 +241,9 @@ async function processGroupMessages(slotKey: string): Promise<boolean> {
 
   // --- Per-user OIDC auth check ---
   // Extract the triggering user's Slack ID from the first non-bot message.
-  const triggerMsg = missedMessages.find((m) => !m.is_from_me && !m.is_bot_message);
+  const triggerMsg = missedMessages.find(
+    (m) => !m.is_from_me && !m.is_bot_message,
+  );
   const slackUserId = triggerMsg?.sender;
 
   let userToken: string | undefined;
@@ -256,11 +261,15 @@ async function processGroupMessages(slotKey: string): Promise<boolean> {
     } else if (!pendingAuthUsers.has(slackUserId)) {
       // No valid token and no pending auth — initiate device flow in background
       pendingAuthUsers.add(slackUserId);
-      logger.info({ slackUserId }, 'OIDC device auth required, sending login link');
+      logger.info(
+        { slackUserId },
+        'OIDC device auth required, sending login link',
+      );
 
       initiateDeviceAuth()
         .then(async (flow: DeviceAuthResponse) => {
-          const loginUrl = flow.verification_uri_complete ?? flow.verification_uri;
+          const loginUrl =
+            flow.verification_uri_complete ?? flow.verification_uri;
           const loginMsg =
             `To use Tentacular tools, you need to authenticate.\n` +
             `Open this link and enter code *${flow.user_code}*:\n${loginUrl}\n` +
@@ -273,7 +282,10 @@ async function processGroupMessages(slotKey: string): Promise<boolean> {
             flow.expires_in,
           );
           storeTokenForUser(slackUserId, tokens);
-          logger.info({ slackUserId }, 'OIDC auth complete, queuing slot for retry');
+          logger.info(
+            { slackUserId },
+            'OIDC auth complete, queuing slot for retry',
+          );
           queue.enqueueMessageCheck(slotKey);
         })
         .catch((err) => {
@@ -463,7 +475,9 @@ async function startMessageLoop(): Promise<void> {
           }
 
           const isMainGroup = group.isMain === true;
-          const needsTrigger = !isMainGroup && group.requiresTrigger !== false;
+          const isThreadReply = !!threadTs;
+          const needsTrigger =
+            !isMainGroup && group.requiresTrigger !== false && !isThreadReply;
 
           if (needsTrigger) {
             const allowlistCfg = loadSenderAllowlist();
