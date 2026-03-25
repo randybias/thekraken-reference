@@ -174,3 +174,9 @@ test-harness/
 - `isInterrogative(text)` — check for question marks, "which", "what", "how"
 - `noCliCommands(text)` — no backticked commands for the user to run
 - `responseTime(sendTs, responseTs)` — time to first response
+
+## Resource Requirements
+- **Memory:** 2Gi limit minimum (512Mi OOMs during code scaffolding)
+- **CPU:** 2 cores limit (agent SDK + tntc + npm consume significant CPU)
+- The Claude Agent SDK spawns a CLI subprocess that runs npm install, tsc, etc.
+- Scaffolding a workflow with deps can use 1Gi+ temporarily

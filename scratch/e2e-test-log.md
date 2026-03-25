@@ -94,3 +94,39 @@
 - Interrogative design — asks questions before building
 - Auto-registration — channels registered automatically
 - Graceful permission denial — tells user they need access
+
+## Session 2 Results (API Poller)
+
+### Fixed Issues
+- **#9 Socket Mode reliability**: FIXED — API poller as reliable backbone, Socket Mode optional
+- **#1 Token expiry**: FIXED — Keycloak configured with 12h access tokens
+- **#11 Events delayed on startup**: FIXED — API poller doesn't depend on Socket Mode events
+
+### New Test Results
+
+| # | Test | Result | Notes |
+|---|------|--------|-------|
+| API-1 | Message via e2e test bot | PASS | Poller found message within 10s |
+| API-2 | OIDC auth with 12h tokens | PASS | Token survived, no re-auth needed |
+| 1.3r | What's running (retry) | PASS | "No workflows deployed" — correct |
+| 2.1r | Competitor watch interview | PASS | Asked good clarifying questions |
+| 2.2r | Follow-up with details | PASS | Retained full thread context |
+| 2.3r | Build confirmation | PASS | Proposed 4-node DAG, waiting for OK |
+| Keycloak | Yevhen SSO issue | FIXED | Deleted manual account, SSO will create properly |
+
+### Remaining Persona Issues
+- Still mentions "namespace" and "DAG" to non-technical users
+- Doesn't ask about collaboration (who else will work on this?)
+- Shows technical node names (fetch-page, compare-snapshot)
+
+### Architecture Validated
+- API poller (10s) + Socket Mode (optional) = reliable message reception
+- SQLite dedup via INSERT OR IGNORE on message ID
+- Thread polling via conversations.replies for active threads
+- Bootstrap active threads from recent channel history on startup
+- Recovery: clear Claude sessions, leave message cursors intact
+
+### Issue #13: OOMKilled during code scaffolding
+- Pod OOMKilled at 512Mi when Claude Agent SDK scaffolds code (npm install + code gen)
+- Bumped to 2Gi limit, 512Mi request
+- Impact: HIGH — kills the pod mid-conversation during build operations
