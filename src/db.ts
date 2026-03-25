@@ -131,6 +131,15 @@ function createSchema(database: Database.Database): void {
     /* column already exists */
   }
 
+  // Create thread_sessions table if it doesn't exist (migration for existing DBs)
+  database.exec(`
+    CREATE TABLE IF NOT EXISTS thread_sessions (
+      key TEXT PRIMARY KEY,
+      session_id TEXT NOT NULL,
+      last_active TEXT NOT NULL
+    )
+  `);
+
   // Add channel and is_group columns if they don't exist (migration for existing DBs)
   try {
     database.exec(`ALTER TABLE chats ADD COLUMN channel TEXT`);

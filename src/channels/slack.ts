@@ -48,8 +48,8 @@ export function createSlackChannel(opts: SlackChannelOpts): SlackChannel {
 
   const app = new App({
     token: botToken,
-    appToken,
     socketMode: true,
+    appToken,
     logLevel: LogLevel.WARN,
   });
 
@@ -137,6 +137,30 @@ export function createSlackChannel(opts: SlackChannelOpts): SlackChannel {
     },
 
     async connect() {
+      // Patch Socket Mode ping timeouts before starting.
+      // Default clientPingTimeout (5s) causes disconnects when the event
+      // loop is busy during long agent SDK query processing.
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const recv = (app as any).receiver;
+      if (recv?.client) {
+        recv.client.clientPingTimeout = 30000;
+        recv.client.serverPingTimeout = 60000;
+        logger.info('Socket Mode ping timeouts extended (30s/60s)');
+
+        // Monitor for disconnects and log them
+        recv.client.on('disconnect', () => {
+          logger.warn('Socket Mode disconnected — auto-reconnect should handle this');
+          connected = false;
+        });
+        recv.client.on('connected', () => {
+          logger.info('Socket Mode reconnected');
+          connected = true;
+        });
+        recv.client.on('reconnecting', () => {
+          logger.info('Socket Mode reconnecting...');
+        });
+      }
+
       await app.start();
       connected = true;
 
