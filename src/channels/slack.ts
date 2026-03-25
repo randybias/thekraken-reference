@@ -17,6 +17,7 @@ export interface SlackChannelOpts {
   onMessage: OnInboundMessage;
   onChatMetadata: OnChatMetadata;
   onReconnect?: () => void; // called after watchdog reconnect to catch missed messages
+  knownChannelIds?: string[]; // bootstrap channels for catch-up polling
 }
 
 export interface SlackChannel {
@@ -166,9 +167,7 @@ export function createSlackChannel(opts: SlackChannelOpts): SlackChannel {
   async function forceReconnect(): Promise<void> {
     if (reconnecting) return;
     reconnecting = true;
-    const staleSec = Math.round(
-      (Date.now() - lastEventTime) / 1000,
-    );
+    const staleSec = Math.round((Date.now() - lastEventTime) / 1000);
     logger.warn(
       { staleSec },
       'Watchdog: socket appears dead, forcing reconnect',
@@ -228,7 +227,8 @@ export function createSlackChannel(opts: SlackChannelOpts): SlackChannel {
   }
 
   // Track channels we've seen messages from (for catch-up polling)
-  const knownChannels = new Set<string>();
+  // Bootstrap from opts if provided (registered groups from DB)
+  const knownChannels = new Set<string>(opts.knownChannelIds || []);
 
   async function catchUpMissedMessages(): Promise<void> {
     if (knownChannels.size === 0) return;

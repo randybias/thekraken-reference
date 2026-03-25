@@ -1,0 +1,96 @@
+# E2E Test Log — The Kraken v2
+
+## Blocking Issues (must fix before next test round)
+
+### Issue #9: Socket Mode silently dies — NO RECONNECT (P0)
+- Socket Mode WebSocket appears connected but stops delivering events
+- Happens consistently after 5-15 minutes or after one agent interaction
+- No disconnect/reconnect events logged — Bolt thinks it's still connected
+- The extended ping timeouts (30s/60s) aren't helping
+- Known Slack Bolt issue (GitHub: bolt-js#1151, #2113, #2496, node-slack-sdk#1652)
+- **Fix options:**
+  1. Active watchdog: timer that checks if any events received in last N minutes, forces reconnect if not
+  2. API polling fallback: if Socket Mode is silent for 60s, poll conversations.history as backup
+  3. Consider HTTP Events API instead of Socket Mode (requires public ingress but more reliable)
+- **Impact:** CRITICAL — can't complete multi-turn conversations
+
+### Issue #11: Socket Mode events delayed on startup
+- After pod start, events take 2-6 minutes to arrive even though connection appears established
+- May be Slack-side buffering or WebSocket handshake timing
+- **Impact:** HIGH — users think bot is down right after restart
+
+## High Issues (fix before production)
+
+### Issue #1: OIDC tokens don't survive Keycloak session expiry
+- 5-minute access token lifetime + Keycloak refresh token rotation
+- After pod restart, old refresh token is invalidated → user must re-auth
+- Need: longer Keycloak token lifetime, or disable refresh rotation, or handle gracefully
+- **Impact:** HIGH — re-auth on every restart
+
+### Issue #7: Email claim missing from access token
+- Keycloak not mapping email to access token (only ID token)
+- MCP server uses email for ownership matching → permissions fail without it
+- Need: Keycloak admin enables "Add to access token" on email mapper
+- **Impact:** HIGH — ownership/permissions broken
+
+### Issue #8: Groups architecture — needs design discussion
+- How do Slack channels map to Keycloak groups to tentacular permission groups?
+- Current model: each Slack user authenticates independently, permissions are per-user
+- Question: should a Slack channel map to a permission group automatically?
+- **Impact:** UNKNOWN — architectural
+
+## Medium Issues (fix for good UX)
+
+### Issue #3: Infra details in responses
+- Reports CPU cores, memory, pod counts to non-technical users
+- Skill should instruct: report in business terms only
+- Example: "Everything's running smoothly" instead of "~2.9 cores free (of 4 total)"
+
+### Issue #6: Session lost on pod restart
+- Claude agent sessions are ephemeral — context lost on restart
+- Kraken asks "can you remind me what we were working on?"
+- Need: conversation summary persistence or session archival
+
+### Issue #10: Mentions "namespace" and "DAG" to non-technical users
+- "What namespace should this live in?"
+- "I'll sketch the DAG for your OK"
+- Persona needs stronger: NEVER use these terms with users
+
+### Issue #12: Doesn't ask about collaboration
+- Test plan expects: "Will anyone else be working on this?"
+- Kraken skips this → misses the multi-user permission setup opportunity
+
+## Fixed Issues
+
+### Issue #4: Webhook misuse — FIXED
+- Kraken asked for Slack creds → now uses its own bot token
+- Fixed in persona CLAUDE.md
+
+### Issue #5: Thread trigger requires mention — FIXED
+- Thread replies now auto-trigger without @mention
+- Fixed in index.ts
+
+## Test Results
+
+| # | Test | Result | Notes |
+|---|------|--------|-------|
+| 1.3 | What's running (Randy) | PASS | Too much infra detail (Issue #3) |
+| 2.1 | Workflow creation interview | PARTIAL | Good questions but mentions namespace/DAG (Issue #10), doesn't ask about collab (#12) |
+| 2.2 | Follow-up in thread | BLOCKED | Socket died between turns (Issue #9) |
+| 2.3 | Build confirmation | NOT TESTED | Blocked by #9 |
+| 2.4 | Manual run | NOT TESTED | Blocked by #9 |
+| 3.x | Multi-user permissions | NOT TESTED | Blocked by #9, also needs #7 fixed |
+| 4.x | Monitoring/troubleshooting | NOT TESTED | |
+| 5.x | Lifecycle management | NOT TESTED | |
+| 6.x | Edge cases | NOT TESTED | |
+
+## What Works Well
+- OIDC device auth flow — login link sent, user auths in browser, token stored
+- Per-user identity — MCP calls carry user's OIDC token
+- Threaded replies — each conversation in its own thread
+- Thread continuity — no @mention needed for follow-ups
+- MCP tools — real cluster data (namespace list, health checks)
+- Agent-first persona — doesn't tell users to run commands
+- Interrogative design — asks questions before building
+- Auto-registration — channels registered automatically
+- Graceful permission denial — tells user they need access
