@@ -151,13 +151,20 @@ async function processGroupMessages(slotKey: string): Promise<boolean> {
 
   const isMainGroup = group.isMain === true;
 
-  // Determine cursor key: threads use `chatJid:thread_ts`, channels use `chatJid`
+  // Determine cursor key and query strategy.
+  // Synthetic threads (top-level messages given a thread_ts equal to their own ts)
+  // are queried as channel-level messages since they have no thread_ts in the DB.
   const cursorKey = threadTs ? `${chatJid}:${threadTs}` : chatJid;
   const sinceTimestamp = lastAgentTimestamp[cursorKey] || '';
 
-  const missedMessages = threadTs
+  // Try thread query first; fall back to channel query for synthetic threads
+  let missedMessages = threadTs
     ? getThreadMessagesSince(chatJid, threadTs, sinceTimestamp, ASSISTANT_NAME)
     : getMessagesSince(chatJid, sinceTimestamp, ASSISTANT_NAME);
+  if (missedMessages.length === 0 && threadTs) {
+    // Synthetic thread: the trigger message has no thread_ts in DB
+    missedMessages = getMessagesSince(chatJid, sinceTimestamp, ASSISTANT_NAME);
+  }
 
   if (missedMessages.length === 0) return true;
 
@@ -285,9 +292,22 @@ async function processGroupMessages(slotKey: string): Promise<boolean> {
   }
 
   if (output.status === 'error' || hadError) {
+    // If the error is a stale session, clear it so the retry starts fresh
+    if (output.error?.includes('No conversation found with session ID')) {
+      logger.warn(
+        { group: group.name, threadTs: replyThreadTs },
+        'Stale session detected, clearing for fresh start',
+      );
+      if (threadSessionKey) {
+        setThreadSession(threadSessionKey, '');
+      } else {
+        delete sessions[group.folder];
+        setSession(group.folder, '');
+      }
+    }
     if (outputSentToUser) {
       logger.warn(
-        { group: group.name, threadTs },
+        { group: group.name, threadTs: replyThreadTs },
         'Agent error after output was sent, skipping cursor rollback to prevent duplicates',
       );
       return true;
@@ -295,7 +315,7 @@ async function processGroupMessages(slotKey: string): Promise<boolean> {
     lastAgentTimestamp[cursorKey] = previousCursor;
     saveState();
     logger.warn(
-      { group: group.name, threadTs },
+      { group: group.name, threadTs: replyThreadTs },
       'Agent error, rolled back message cursor for retry',
     );
     return false;
@@ -328,10 +348,18 @@ async function startMessageLoop(): Promise<void> {
         lastTimestamp = newTimestamp;
         saveState();
 
-        // Group by slot key: threads get their own slot (chatJid|thread|thread_ts)
+        // Group by slot key: threads use thread_ts, top-level messages use
+        // their own Slack ts as a synthetic thread (so each triggered
+        // conversation gets its own agent session and reply thread).
         const messagesBySlot = new Map<string, NewMessage[]>();
         for (const msg of messages) {
-          const slot = queueKey(msg.chat_jid, msg.thread_ts);
+          let slotThreadTs = msg.thread_ts;
+          if (!slotThreadTs && msg.id?.startsWith('slack-')) {
+            // Top-level message: use its own ts as thread key so each
+            // trigger starts a fresh conversation thread
+            slotThreadTs = msg.id.slice(6);
+          }
+          const slot = queueKey(msg.chat_jid, slotThreadTs);
           const existing = messagesBySlot.get(slot);
           if (existing) {
             existing.push(msg);
@@ -370,20 +398,10 @@ async function startMessageLoop(): Promise<void> {
           }
 
           const cursorKey = threadTs ? `${chatJid}:${threadTs}` : chatJid;
-          const allPending = threadTs
-            ? getThreadMessagesSince(
-                chatJid,
-                threadTs,
-                lastAgentTimestamp[cursorKey] || '',
-                ASSISTANT_NAME,
-              )
-            : getMessagesSince(
-                chatJid,
-                lastAgentTimestamp[cursorKey] || '',
-                ASSISTANT_NAME,
-              );
-          const messagesToSend =
-            allPending.length > 0 ? allPending : slotMessages;
+          // Use slotMessages directly — they're already the right messages
+          // for this slot. No need to re-query (avoids synthetic thread
+          // mismatch where thread_ts isn't in the DB).
+          const messagesToSend = slotMessages;
           const formatted = formatMessages(messagesToSend, TIMEZONE);
 
           if (queue.sendMessage(slot, formatted)) {
@@ -412,16 +430,27 @@ async function startMessageLoop(): Promise<void> {
 }
 
 function recoverPendingMessages(): void {
-  for (const [chatJid, group] of Object.entries(registeredGroups)) {
+  // On restart, skip old unprocessed messages and advance cursors.
+  // The bot is real-time — replaying old messages after a restart causes
+  // stale session errors and blocks new conversations.
+  for (const [chatJid] of Object.entries(registeredGroups)) {
     const sinceTimestamp = lastAgentTimestamp[chatJid] || '';
     const pending = getMessagesSince(chatJid, sinceTimestamp, ASSISTANT_NAME);
     if (pending.length > 0) {
       logger.info(
-        { group: group.name, pendingCount: pending.length },
-        'Recovery: found unprocessed messages',
+        { group: chatJid, skippedCount: pending.length },
+        'Recovery: skipping unprocessed messages from before restart',
       );
-      queue.enqueueMessageCheck(chatJid);
+      // Advance cursor past old messages so they aren't replayed
+      lastAgentTimestamp[chatJid] =
+        pending[pending.length - 1].timestamp;
+      saveState();
     }
+  }
+  // Clear all saved sessions — they won't survive a pod restart anyway
+  // (Claude sessions are ephemeral)
+  for (const folder of Object.keys(sessions)) {
+    delete sessions[folder];
   }
 }
 

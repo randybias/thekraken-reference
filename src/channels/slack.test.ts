@@ -10,7 +10,7 @@ const mockAuthTest = vi.fn().mockResolvedValue({ user_id: 'U_BOT' });
 const mockAppStart = vi.fn().mockResolvedValue(undefined);
 const mockAppStop = vi.fn().mockResolvedValue(undefined);
 
-// Message handler registry — populated when app.message() is called
+// Message handler registry — populated when app.event('message') is called
 let registeredMessageHandler: ((ctx: object) => Promise<void>) | null = null;
 
 vi.mock('@slack/bolt', () => {
@@ -20,8 +20,10 @@ vi.mock('@slack/bolt', () => {
       users: { info: mockUsersInfo },
       auth: { test: mockAuthTest },
     };
-    message(handler: (ctx: object) => Promise<void>) {
-      registeredMessageHandler = handler;
+    event(eventName: string, handler: (ctx: object) => Promise<void>) {
+      if (eventName === 'message') {
+        registeredMessageHandler = handler;
+      }
     }
     start = mockAppStart;
     stop = mockAppStop;
@@ -87,7 +89,7 @@ async function fireMessage(
   const client = clientOverrides
     ? { ...{ users: { info: mockUsersInfo } }, ...clientOverrides }
     : { users: { info: mockUsersInfo } };
-  await registeredMessageHandler({ message: msg, client });
+  await registeredMessageHandler({ event: msg, client });
 }
 
 beforeEach(() => {
@@ -254,14 +256,27 @@ describe('inbound message — onMessage delivery', () => {
     expect(msg.thread_ts).toBeUndefined();
   });
 
-  it('marks bot messages correctly', async () => {
+  it('marks our own bot messages as bot messages', async () => {
     const onMessage = vi.fn();
-    createSlackChannel({ onMessage, onChatMetadata: vi.fn() });
+    const ch = createSlackChannel({ onMessage, onChatMetadata: vi.fn() });
+    await ch.connect(); // sets botUserId to 'U_BOT' via mockAuthTest
 
-    await fireMessage(makeSlackMsg({ bot_id: 'B01234', user: undefined }));
+    // Message from our own bot user ID (U_BOT from mockAuthTest)
+    await fireMessage(makeSlackMsg({ user: 'U_BOT' }));
 
     const msg: NewMessage = onMessage.mock.calls[0][1];
     expect(msg.is_bot_message).toBe(true);
+  });
+
+  it('does NOT mark other bots as bot messages', async () => {
+    const onMessage = vi.fn();
+    createSlackChannel({ onMessage, onChatMetadata: vi.fn() });
+
+    // Message from a different bot — should NOT be filtered
+    await fireMessage(makeSlackMsg({ bot_id: 'B01234', user: 'U_OTHER' }));
+
+    const msg: NewMessage = onMessage.mock.calls[0][1];
+    expect(msg.is_bot_message).toBe(false);
   });
 
   it('marks non-bot messages correctly', async () => {
