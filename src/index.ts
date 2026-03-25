@@ -187,12 +187,18 @@ async function processGroupMessages(slotKey: string): Promise<boolean> {
       : undefined);
 
   logger.info(
-    { group: group.name, messageCount: missedMessages.length, threadTs: replyThreadTs },
+    {
+      group: group.name,
+      messageCount: missedMessages.length,
+      threadTs: replyThreadTs,
+    },
     'Processing messages',
   );
 
   // Resolve session: threads have their own session, channels share group session
-  const threadSessionKey = replyThreadTs ? `${chatJid}:${replyThreadTs}` : undefined;
+  const threadSessionKey = replyThreadTs
+    ? `${chatJid}:${replyThreadTs}`
+    : undefined;
   const sessionId = threadSessionKey
     ? getThreadSession(threadSessionKey)
     : sessions[group.folder];
