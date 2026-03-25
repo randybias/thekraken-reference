@@ -596,6 +596,14 @@ async function main(): Promise<void> {
       }
       storeMessage(msg);
     },
+    onReconnect: () => {
+      // After watchdog reconnect, enqueue checks for all registered groups
+      // to catch any messages missed during the dead socket window
+      logger.info('Watchdog reconnect: re-checking all groups for missed messages');
+      for (const chatJid of Object.keys(registeredGroups)) {
+        queue.enqueueMessageCheck(chatJid);
+      }
+    },
     onChatMetadata: (
       chatJid: string,
       timestamp: string,
