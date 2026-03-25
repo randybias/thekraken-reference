@@ -178,13 +178,21 @@ async function processGroupMessages(slotKey: string): Promise<boolean> {
     missedMessages[missedMessages.length - 1].timestamp;
   saveState();
 
+  // For top-level messages (no thread_ts), reply in a thread off the first
+  // triggering message. Extract the Slack ts from the message ID (format: slack-{ts}).
+  const replyThreadTs =
+    threadTs ??
+    (missedMessages[0]?.id?.startsWith('slack-')
+      ? missedMessages[0].id.slice(6)
+      : undefined);
+
   logger.info(
-    { group: group.name, messageCount: missedMessages.length, threadTs },
+    { group: group.name, messageCount: missedMessages.length, threadTs: replyThreadTs },
     'Processing messages',
   );
 
   // Resolve session: threads have their own session, channels share group session
-  const threadSessionKey = threadTs ? `${chatJid}:${threadTs}` : undefined;
+  const threadSessionKey = replyThreadTs ? `${chatJid}:${replyThreadTs}` : undefined;
   const sessionId = threadSessionKey
     ? getThreadSession(threadSessionKey)
     : sessions[group.folder];
@@ -215,7 +223,7 @@ async function processGroupMessages(slotKey: string): Promise<boolean> {
       chatJid,
       isMain: isMainGroup,
       assistantName: ASSISTANT_NAME,
-      threadTs,
+      threadTs: replyThreadTs,
     },
     (handle) => {
       queue.registerHandle(slotKey, handle, group.folder);
@@ -238,7 +246,7 @@ async function processGroupMessages(slotKey: string): Promise<boolean> {
           `Agent output: ${raw.length} chars`,
         );
         if (text) {
-          await channel.sendMessage(chatJid, text, threadTs);
+          await channel.sendMessage(chatJid, text, replyThreadTs);
           outputSentToUser = true;
         }
         resetIdleTimer();
@@ -430,7 +438,11 @@ async function main(): Promise<void> {
   const channelOpts = {
     onMessage: (chatJid: string, msg: NewMessage) => {
       // Auto-register unknown channels using the default group folder
-      if (!msg.is_from_me && !msg.is_bot_message && !registeredGroups[chatJid]) {
+      if (
+        !msg.is_from_me &&
+        !msg.is_bot_message &&
+        !registeredGroups[chatJid]
+      ) {
         registerGroup(chatJid, {
           name: chatJid,
           folder: 'default',
@@ -491,10 +503,10 @@ async function main(): Promise<void> {
   });
 
   startIpcWatcher({
-    sendMessage: (jid, text) => {
+    sendMessage: (jid, text, threadTs) => {
       const channel = findChannel(channels, jid);
       if (!channel) throw new Error(`No channel for JID: ${jid}`);
-      return channel.sendMessage(jid, text);
+      return channel.sendMessage(jid, text, threadTs);
     },
     registeredGroups: () => registeredGroups,
     registerGroup,

@@ -33,8 +33,11 @@ RUN if [ "$TNTC_VERSION" = "latest" ]; then \
 # Bundle Tentacular SKILL.md
 COPY skills/tentacular/SKILL.md /app/SKILL.md
 
+# Bundle default group configs (persona, global memory)
+COPY groups/ /app/groups/
+
 # Data, groups, store directories — owned by node user
-RUN mkdir -p /app/data/audit /app/groups /app/store && chown -R node:node /app/data /app/groups /app/store
+RUN mkdir -p /app/data/audit /app/store && chown -R node:node /app/data /app/groups /app/store
 
 EXPOSE 3000
 

@@ -57,8 +57,10 @@ export function createSlackChannel(opts: SlackChannelOpts): SlackChannel {
   // Track bot user ID so we can filter self-messages
   let botUserId: string | undefined;
 
-  // Register message handler for all message events
-  app.message(async ({ message, client }) => {
+  // Register message handler using app.event to bypass Bolt's built-in bot
+  // message filtering (app.message() silently drops messages with bot_id)
+  app.event('message', async ({ event, client }) => {
+    const message = event;
     // @slack/bolt types message as a union; narrow to subtype with text
     const msg = message as {
       type: string;
@@ -72,11 +74,12 @@ export function createSlackChannel(opts: SlackChannelOpts): SlackChannel {
       username?: string;
     };
 
-    // Skip bot messages and message_changed/deleted subtypes
-    if (msg.subtype) return;
+    // Skip message_changed/deleted subtypes (but allow bot_message subtype)
+    if (msg.subtype && msg.subtype !== 'bot_message') return;
     if (!msg.text) return;
 
-    const isBotMessage = !!msg.bot_id || msg.user === botUserId;
+    // Only filter our OWN bot messages, not messages from other bots/apps
+    const isBotMessage = msg.user === botUserId;
     const channelId = msg.channel;
     const jid = jidFromChannelId(channelId);
 
@@ -101,12 +104,21 @@ export function createSlackChannel(opts: SlackChannelOpts): SlackChannel {
       channelId.startsWith('C'), // C* = public/private channel (group), D* = DM
     );
 
+    // Normalize Slack's <@USER_ID> mention to @AssistantName for trigger matching
+    let content = msg.text;
+    if (botUserId) {
+      content = content.replace(
+        new RegExp(`<@${botUserId}>`, 'g'),
+        `@${process.env.ASSISTANT_NAME || 'Kraken'}`,
+      );
+    }
+
     const newMessage: NewMessage = {
       id: `slack-${msg.ts}`,
       chat_jid: jid,
       sender: msg.user || msg.bot_id || 'unknown',
       sender_name: senderName,
-      content: msg.text,
+      content,
       timestamp: new Date(parseFloat(msg.ts) * 1000).toISOString(),
       is_from_me: msg.user === botUserId,
       is_bot_message: isBotMessage,
