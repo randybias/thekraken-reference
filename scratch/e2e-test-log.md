@@ -293,3 +293,41 @@
 3. maxTurns: 200 — agent doesn't get stuck
 4. Jargon-free persona — clean user-facing output
 5. 8Gi memory — no OOM during build
+
+### Multi-User Tests (3.x) — BLOCKED on Yevhen authentication
+- Yevhen needs to message @The Kraken and complete device auth
+- After auth: test namespace permission denial
+- Test: Randy grants Yevhen access, then Yevhen retries
+- Cannot be automated without Yevhen's participation
+
+### Remaining Test Plan
+| # | Test | Status | Blocker |
+|---|------|--------|---------|
+| 3.1 | Yevhen denied access | PENDING | Needs Yevhen to authenticate |
+| 3.2 | Randy grants access | PENDING | After 3.1 |
+| 3.3 | Yevhen retries successfully | PENDING | After 3.2 |
+| 4.1 | Health check | PASS (tested earlier) | |
+| 4.2 | Troubleshooting | PARTIAL — rustfs bug reported but misattributed | |
+| 5.1 | Pause/delete workflow | NOT TESTED | |
+| 6.1 | Vague request handling | NOT TESTED | |
+| 6.2 | Out-of-scope request | NOT TESTED | |
+
+### Issue Summary (all sessions)
+| # | Issue | Severity | Status |
+|---|-------|----------|--------|
+| 1 | Token expiry on restart | HIGH | FIXED (7-day SSO session) |
+| 3 | Infra details in responses | MEDIUM | FIXED (jargon-free persona) |
+| 7 | Email claim missing | HIGH | FIXED (was already configured) |
+| 9 | Socket Mode unreliable | CRITICAL | FIXED (API poller backbone) |
+| 10 | Mentions namespace/DAG | MEDIUM | FIXED (persona rewrite) |
+| 13 | OOMKilled at 512Mi | HIGH | FIXED (8Gi limit) |
+| 15 | Wrong engine image default | HIGH | tntc config needs registry |
+| 16 | Works around infra issues | MEDIUM | FIXED (persona: report, don't fix) |
+| 17 | No progress updates | MEDIUM | FIXED (persona: send_message during builds) |
+| 19 | Misattributed code bug | MEDIUM | PARTIALLY FIXED (exo patterns help) |
+| 20 | Skill needs exo patterns | HIGH | FIXED (references/exoskeleton-patterns.md) |
+| 21 | No smoke test after deploy | HIGH | FIXED (persona: always smoke test) |
+| 22 | SPIFFE CSI not deployed | HIGH | WORKAROUND (disabled SPIFFE) |
+| 23 | No maxTurns limit | HIGH | FIXED (maxTurns: 200) |
+| 24 | Duplicate deployments | MEDIUM | NOT FIXED (need wf_apply logic) |
+| 25 | Workspace in /tmp/ lost on restart | MEDIUM | NOT FIXED (needs PVC workspace) |
