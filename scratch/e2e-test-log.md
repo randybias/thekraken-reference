@@ -367,3 +367,13 @@
 **NOT TESTED (2 tests):**
 - 4.2: Troubleshooting (partially tested via rustfs bug)
 - 6.4: Concurrent threads
+
+## Hotfix Status
+
+| # | Issue | Fix | Status |
+|---|-------|-----|--------|
+| 15 | tntc registry default | entrypoint.sh + TNTC_REGISTRY env | DEPLOYED |
+| 22 | SPIFFE CSI driver | Helm upgrade blocked by field conflict | WORKAROUND (disabled) |
+| 24 | Duplicate deployments | Persona: check wf_list, use wf_apply | DEPLOYED |
+| 25 | Workspace in /tmp | entrypoint.sh creates /app/data/workspaces/ | DEPLOYED |
+| 84 | Keycloak SSO timeout | Issue filed, Yevhen will fix | TRACKED |
