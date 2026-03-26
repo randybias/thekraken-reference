@@ -130,3 +130,19 @@
 - Pod OOMKilled at 512Mi when Claude Agent SDK scaffolds code (npm install + code gen)
 - Bumped to 2Gi limit, 512Mi request
 - Impact: HIGH — kills the pod mid-conversation during build operations
+
+### Issue #14: Build operations take 15+ minutes and may not complete
+- Agent processing started, 1 Claude process active, but no output after 17 min
+- 303Mi memory, no OOM — the agent is just slow
+- May be hitting Anthropic API rate limits during multi-step code generation
+- Or stuck in a tntc scaffold → npm install → test loop
+- Need: progress reporting via send_message IPC during long builds
+- Need: investigate if tntc scaffold works properly inside the pod
+- Impact: HIGH — can't complete the workflow creation test
+
+### Session 2 Final Status
+- API poller: WORKING — reliable message reception
+- OIDC: WORKING — 12h tokens, no re-auth needed
+- Persona: WORKING — jargon-free responses verified
+- Threading: FIXED — per-thread slot recovery
+- Build: BLOCKED — agent doesn't complete multi-step builds
