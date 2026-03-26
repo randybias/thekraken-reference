@@ -170,13 +170,22 @@ async function processGroupMessages(slotKey: string): Promise<boolean> {
   const cursorKey = threadTs ? `${chatJid}:${threadTs}` : chatJid;
   const sinceTimestamp = lastAgentTimestamp[cursorKey] || '';
 
-  // Try thread query first; fall back to channel query for synthetic threads
+  // Query messages for this slot
   let missedMessages = threadTs
     ? getThreadMessagesSince(chatJid, threadTs, sinceTimestamp, ASSISTANT_NAME)
     : getMessagesSince(chatJid, sinceTimestamp, ASSISTANT_NAME);
+
   if (missedMessages.length === 0 && threadTs) {
-    // Synthetic thread: the trigger message has no thread_ts in DB
-    missedMessages = getMessagesSince(chatJid, sinceTimestamp, ASSISTANT_NAME);
+    // Synthetic thread: the trigger message has no thread_ts in DB.
+    // Query channel messages but filter to only this specific message.
+    const allChannel = getMessagesSince(
+      chatJid,
+      sinceTimestamp,
+      ASSISTANT_NAME,
+    );
+    missedMessages = allChannel.filter(
+      (m) => m.id === `slack-${threadTs}` || m.thread_ts === threadTs,
+    );
   }
 
   if (missedMessages.length === 0) return true;
@@ -524,22 +533,35 @@ async function startMessageLoop(): Promise<void> {
 
 function recoverPendingMessages(): void {
   // Clear Claude sessions — they're ephemeral and don't survive restarts.
-  // Message cursors are LEFT IN PLACE so unprocessed messages get picked up.
   for (const folder of Object.keys(sessions)) {
     delete sessions[folder];
   }
 
-  // Enqueue message checks for all registered groups so the message loop
-  // picks up anything that was in the DB before the restart.
+  // Find ALL unprocessed messages and enqueue their specific slots.
+  // Thread replies need their thread slot (chatJid|thread|thread_ts),
+  // not the bare channel JID, so they get the thread trigger skip.
   for (const [chatJid] of Object.entries(registeredGroups)) {
     const sinceTimestamp = lastAgentTimestamp[chatJid] || '';
     const pending = getMessagesSince(chatJid, sinceTimestamp, ASSISTANT_NAME);
-    if (pending.length > 0) {
-      logger.info(
-        { group: chatJid, pendingCount: pending.length },
-        'Recovery: found unprocessed messages, will process',
-      );
-      queue.enqueueMessageCheck(chatJid);
+    if (pending.length === 0) continue;
+
+    // Group by slot — same logic as the message loop
+    const slots = new Set<string>();
+    for (const msg of pending) {
+      let slotThreadTs = msg.thread_ts;
+      if (!slotThreadTs && msg.id?.startsWith('slack-')) {
+        slotThreadTs = msg.id.slice(6);
+      }
+      slots.add(queueKey(chatJid, slotThreadTs));
+    }
+
+    logger.info(
+      { group: chatJid, pendingCount: pending.length, slots: slots.size },
+      'Recovery: found unprocessed messages, enqueuing slots',
+    );
+
+    for (const slot of slots) {
+      queue.enqueueMessageCheck(slot);
     }
   }
 }
