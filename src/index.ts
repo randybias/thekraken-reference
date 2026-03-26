@@ -322,6 +322,22 @@ async function processGroupMessages(slotKey: string): Promise<boolean> {
   }
   // --- End OIDC auth check ---
 
+  // --- Start hook: acknowledge the request ---
+  // For initial triggers (not thread follow-ups with an existing session),
+  // send a quick acknowledgement so the user knows we're working on it.
+  const hasExistingSession = !!sessionId;
+  const looksLikeBuildRequest = missedMessages.some(
+    (m) =>
+      /\b(build|create|set up|make|deploy|scaffold)\b/i.test(m.content),
+  );
+  if (!hasExistingSession && looksLikeBuildRequest) {
+    await channel.sendMessage(
+      chatJid,
+      "On it! I'll set this up for you. This may take a few minutes — I'll keep you posted.",
+      replyThreadTs,
+    );
+  }
+
   await channel.setTyping?.(chatJid, true);
   let hadError = false;
   let outputSentToUser = false;
@@ -353,7 +369,28 @@ async function processGroupMessages(slotKey: string): Promise<boolean> {
 
       if (result.result) {
         const raw = result.result;
-        const text = raw.replace(/<internal>[\s\S]*?<\/internal>/g, '').trim();
+        let text = raw.replace(/<internal>[\s\S]*?<\/internal>/g, '').trim();
+
+        // --- Stop hook: filter infrastructure jargon ---
+        // Replace common jargon terms with user-friendly alternatives.
+        // This catches cases where the agent leaks jargon despite persona instructions.
+        text = text
+          .replace(/\bnamespace\b/gi, 'workspace')
+          .replace(/\bnamespaces\b/gi, 'workspaces')
+          .replace(/\bDAG\b/g, 'workflow')
+          .replace(/\bpod\b/gi, (match) => {
+            // Don't replace inside URLs or code blocks
+            return match;
+          })
+          .replace(
+            /\bcron expression\b/gi,
+            'schedule',
+          )
+          .replace(/\bgVisor\b/gi, 'secure sandbox')
+          .replace(/\brustfs\b/gi, 'storage')
+          .replace(/`kubectl [^`]+`/g, '_(system command)_')
+          .replace(/`tntc [^`]+`/g, '_(system command)_');
+
         logger.info(
           { group: group.name, threadTs },
           `Agent output: ${raw.length} chars`,
