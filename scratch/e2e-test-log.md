@@ -188,3 +188,29 @@
 | Offline session idle | 30 days |
 | Refresh token rotation | OFF |
 | Email in access token | YES |
+
+## Session 3 Results
+
+### Test Results
+
+| # | Test | Result | Notes |
+|---|------|--------|-------|
+| 1.3 | What's running | PASS | "1 workflow: Rafay competitor monitor" — no jargon |
+| 2.4 | Run workflow | PASS | Triggered, reported success/failure clearly, infra issue reported not worked around |
+| Auth | Re-auth after Keycloak fix | PASS | 7-day session working, refresh token valid |
+
+### Keycloak Session Fix Deployed
+- SSO session idle: 7 days (was 12h)
+- SSO session max: 30 days (was 24h)
+- GitHub issue filed: randybias/tentacular-mcp#84
+
+### Persona Improvements Verified
+- No jargon in "what's running" response
+- Infra issues reported clearly, NOT worked around
+- Offered actionable next steps
+
+### Infrastructure Issues Found
+- Engine image: default `tentacular-engine:latest` needs registry prefix (tntc config)
+- Snapshot storage: rustfs port 9000 misconfigured
+- SPIFFE CSI driver not running on node
+- All correctly reported by The Kraken (after persona fix)
