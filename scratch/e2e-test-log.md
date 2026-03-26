@@ -146,3 +146,29 @@
 - Persona: WORKING — jargon-free responses verified
 - Threading: FIXED — per-thread slot recovery
 - Build: BLOCKED — agent doesn't complete multi-step builds
+
+### Issue #14 RESOLVED: Build DID complete but agent got stuck on infra issues
+- The Kraken SUCCESSFULLY scaffolded and deployed the rafay-competitor-monitor
+- Built: full site crawler (150 pages), snapshot diffing, Claude analysis, Slack alerts
+- Deployment failed due to two infra issues:
+  1. Engine image was ghcr.io/tentacular/engine:latest (wrong) — should be ghcr.io/randybias/tentacular-engine:latest
+  2. No imagePullSecrets on the deployment
+  3. SPIFFE CSI driver not running on node
+- The Kraken spent 20+ minutes trying to work around these instead of reporting them
+- After manual fix (correct image + pull secret), workflow is RUNNING
+
+### Issue #15: tntc default engine image is wrong
+- tntc defaults to "tentacular-engine:latest" (no registry) which resolves differently
+- Need: tntc configure should set the registry to ghcr.io/randybias
+- Or: the Kraken's tntc config should include registry
+
+### Issue #16: Kraken should NOT work around infra issues
+- Spent 20 min debugging SPIFFE and image pull instead of reporting them
+- Persona needs: "If deployment fails with infra errors (image pull, volume mount, 
+  missing drivers), report the specific error and what the platform team needs to fix.
+  Do NOT try to work around infrastructure issues."
+
+### Issue #17: Kraken did not send intermediate progress updates
+- 20 min of work with no Slack messages to the user
+- Should use send_message IPC for progress: "Scaffolding...", "Testing...", 
+  "Deploying...", "Hit an issue: [description]"
