@@ -66,6 +66,8 @@ config:
   assistantName: "Kraken"
   # Timezone for scheduled tasks (defaults to UTC)
   timezone: "UTC"
+  # Container registry for tentacular engine images (used by tntc deploy)
+  registry: "ghcr.io/randybias"
 
 # Secrets — set at install time, never committed
 # helm install ... --set secrets.slackBotToken=xoxb-...

@@ -37,8 +37,12 @@ COPY skills/tentacular/references/ /app/references/
 # Bundle default group configs (persona, global memory)
 COPY groups/ /app/groups/
 
-# Data, groups, store directories — owned by node user
-RUN mkdir -p /app/data/audit /app/store && chown -R node:node /app/data /app/groups /app/store
+# Entrypoint script (initializes tntc config, creates workspace dir)
+COPY scripts/entrypoint.sh /app/scripts/entrypoint.sh
+RUN chmod +x /app/scripts/entrypoint.sh
+
+# Data, groups, store, workspaces directories — owned by node user
+RUN mkdir -p /app/data/audit /app/data/workspaces /app/store && chown -R node:node /app/data /app/groups /app/store
 
 EXPOSE 3000
 
@@ -48,4 +52,4 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
 # Run as non-root node user (UID 1000)
 USER node
 
-ENTRYPOINT ["node", "dist/index.js"]
+ENTRYPOINT ["/app/scripts/entrypoint.sh"]

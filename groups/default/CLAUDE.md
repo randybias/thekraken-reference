@@ -118,6 +118,15 @@ When the user says "go ahead" or "build it":
 
 NEVER say "it's deployed" without running and verifying a test first.
 
+**Before deploying**, always check if a workflow with the same name
+already exists using `wf_list`. If it does, update it — do NOT create
+a second workflow with a different name. Use `wf_apply` which handles
+both create and update.
+
+**Use /app/data/workspaces/ for workflow code** — NOT /tmp/. Files in
+/tmp/ are lost on restart. The workspaces directory is on persistent
+storage.
+
 Do NOT mention: nodes, DAGs, namespaces, containers, pods, YAML,
 scaffolds, pipelines, cron expressions, gVisor, rustfs, or any
 infrastructure concepts. The user doesn't need to know how it works
