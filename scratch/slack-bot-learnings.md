@@ -136,3 +136,75 @@ Correct config for a bot:
 
 This means: user authenticates once, access token auto-refreshes every 12h,
 only need re-auth after 7 days of inactivity.
+
+## Systemic Improvements (CLI, MCP Server, Skill)
+
+### What went wrong with the Rafay workflow build:
+1. Generated S3 client code instead of using raw fetch() for rustfs
+2. Used useSSL:true for an HTTP internal service
+3. Parsed port as number for an S3 client that expected string
+4. Didn't run a smoke test after deploy
+5. Misattributed its own code bug as a platform issue
+6. Spent 20min debugging SPIFFE instead of reporting it
+7. Used wrong engine image (missing registry prefix)
+
+### What the CLI could do better:
+
+**`tntc scaffold` should generate correct dependency access code:**
+- When a scaffold uses `tentacular-rustfs`, generate the fetch() pattern
+  in the node template, not leave it for the agent to figure out
+- Include commented examples: "// Access rustfs: see /app/references/exoskeleton-patterns.md"
+- Ship a `ctx.rustfs()` helper in the engine that wraps raw fetch with
+  the correct URL construction from dependency config
+
+**`tntc deploy` should validate more before deploying:**
+- Check that the engine image exists and is pullable
+- Check that imagePullSecrets are configured if the image is private
+- Check that all contract dependencies are resolvable (exo_status)
+- Warn if SPIFFE CSI driver is required but not running
+
+**`tntc test --smoke` post-deploy validation:**
+- After deploy, automatically trigger a manual run
+- Wait for completion (with timeout)
+- Report node-level pass/fail
+- If any node fails, show the error and ask if user wants to undeploy
+
+**`tntc configure` should set registry:**
+- `tntc configure --registry ghcr.io/randybias` should be part of setup
+- The default engine image should use the configured registry
+- When running inside The Kraken pod, auto-detect from env vars
+
+### What the MCP server could do better:
+
+**`wf_apply` should validate dependencies at apply time:**
+- Before creating the deployment, verify that all contract deps are
+  available (rustfs running, postgres accessible, secrets mounted)
+- Return errors for unresolvable deps instead of deploying and failing
+
+**`wf_run` should return structured results:**
+- Current: just triggers the run
+- Better: trigger + poll for completion + return per-node results
+- Include stdout/stderr from failed nodes
+- Return a structured report: { nodes: [{name, status, error}], overall: pass/fail }
+
+**New tool: `wf_validate`:**
+- Pre-deploy validation: check image, deps, secrets, RBAC
+- Could be called by `wf_apply` automatically or by the agent before deploy
+
+### What the Skill should include:
+
+**Workflow lifecycle section:**
+- Build → Test locally → Deploy → Smoke test → Monitor
+- Never skip the smoke test
+- How to read node-level errors from wf_logs
+- When to report infra issues vs fix code bugs
+
+**Dependency patterns (DONE — references/exoskeleton-patterns.md):**
+- rustfs, postgres, Slack, Anthropic code patterns
+- Contract declaration examples
+
+**Error classification:**
+- Infra errors: image pull, volume mount, driver missing → report to platform team
+- Code errors: connection string, port parsing, SSL config → fix the code
+- Permission errors: 401/403 → re-auth or request access
+- How the agent should distinguish between them

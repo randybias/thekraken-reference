@@ -15,11 +15,7 @@ import {
   McpServerConfig,
 } from '@anthropic-ai/claude-agent-sdk';
 
-import {
-  ASSISTANT_NAME,
-  GROUPS_DIR,
-  TENTACULAR_MCP_URL,
-} from './config.js';
+import { ASSISTANT_NAME, GROUPS_DIR, TENTACULAR_MCP_URL } from './config.js';
 import { logger } from './logger.js';
 import { RegisteredGroup } from './types.js';
 
@@ -331,6 +327,7 @@ export async function runAgent(
       prompt: stream,
       options: {
         cwd: groupDir,
+        maxTurns: 200, // prevent infinite tool-use loops
         resume: input.sessionId,
         resumeSessionAt: lastAssistantUuid,
         systemPrompt: globalClaudeMd

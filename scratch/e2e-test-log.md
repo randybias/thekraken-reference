@@ -245,3 +245,31 @@
 - Check that all nodes succeed
 - Report specific failures if the smoke test fails
 - Don't say "it's deployed" until it's tested
+
+### Issue #22: SPIFFE CSI driver never deployed on eastus1
+- SPIRE agent running but CSI driver (`csi.spiffe.io`) not installed
+- MCP server has TENTACULAR_EXOSKELETON_SPIRE_ENABLED=true
+- MCP injects spiffe-workload-api volume on wf_apply
+- Pod fails with "driver name csi.spiffe.io not found"
+- Fixed: disabled SPIRE on MCP server (TENTACULAR_EXOSKELETON_SPIRE_ENABLED=false)
+- Proper fix: deploy the spiffe-csi-driver DaemonSet, or have MCP check CSI driver
+  registration before injecting the volume
+
+### Issue #23: No maxTurns on Claude Agent SDK query()
+- Agent can run indefinitely (30+ min) in tool-use loops
+- No timeout configured — AGENT_TIMEOUT in config.ts was never wired in
+- Fixed: added maxTurns: 200 to query() options
+- 200 turns should be enough for any build task, prevents infinite loops
+
+### Issue #24: Agent creates duplicate deployments
+- When redeploy fails, agent creates a second deployment with a different name
+- competitor-intel-monitor alongside rafay-competitor-monitor
+- Need: check for existing deployments before creating new ones
+- Or: use wf_apply consistently (it should handle updates)
+
+### Session 3 Build Attempts Summary
+- Build 1: Succeeded, hit SPIFFE + image pull issues, agent spent 20min debugging
+- Build 2: Timed out after 30min — agent stuck debugging node path resolution
+- Build 3: Same — timed out in debugging loop
+- Root causes: SPIFFE CSI driver missing, wrong engine image, no maxTurns
+- Fixes applied: disabled SPIFFE, correct registry, maxTurns: 200
