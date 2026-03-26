@@ -377,3 +377,21 @@
 | 24 | Duplicate deployments | Persona: check wf_list, use wf_apply | DEPLOYED |
 | 25 | Workspace in /tmp | entrypoint.sh creates /app/data/workspaces/ | DEPLOYED |
 | 84 | Keycloak SSO timeout | Issue filed, Yevhen will fix | TRACKED |
+
+## Start/Stop Hooks
+
+### Start Hook (build acknowledgement) — WORKING
+- Detects build/create/deploy requests on new conversations
+- Sends "On it!" acknowledgement within seconds
+- Does NOT fire for thread follow-ups with existing sessions
+- Regex: /\b(build|create|set up|make|deploy|scaffold)\b/i
+
+### Stop Hook (jargon filter) — WORKING
+- Replaces common jargon in agent output before sending to Slack:
+  - namespace → workspace
+  - DAG → workflow
+  - cron expression → schedule
+  - gVisor → secure sandbox
+  - rustfs → storage
+  - kubectl/tntc commands → (system command)
+- Catches jargon that leaks through despite persona instructions

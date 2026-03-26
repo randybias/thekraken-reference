@@ -326,9 +326,8 @@ async function processGroupMessages(slotKey: string): Promise<boolean> {
   // For initial triggers (not thread follow-ups with an existing session),
   // send a quick acknowledgement so the user knows we're working on it.
   const hasExistingSession = !!sessionId;
-  const looksLikeBuildRequest = missedMessages.some(
-    (m) =>
-      /\b(build|create|set up|make|deploy|scaffold)\b/i.test(m.content),
+  const looksLikeBuildRequest = missedMessages.some((m) =>
+    /\b(build|create|set up|make|deploy|scaffold)\b/i.test(m.content),
   );
   if (!hasExistingSession && looksLikeBuildRequest) {
     await channel.sendMessage(
@@ -382,10 +381,7 @@ async function processGroupMessages(slotKey: string): Promise<boolean> {
             // Don't replace inside URLs or code blocks
             return match;
           })
-          .replace(
-            /\bcron expression\b/gi,
-            'schedule',
-          )
+          .replace(/\bcron expression\b/gi, 'schedule')
           .replace(/\bgVisor\b/gi, 'secure sandbox')
           .replace(/\brustfs\b/gi, 'storage')
           .replace(/`kubectl [^`]+`/g, '_(system command)_')
