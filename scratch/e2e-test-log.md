@@ -222,3 +222,26 @@
 - The Kraken should have recognized this as a bug in its own code and offered to fix it
 - Persona needs: distinguish between infra issues (image pull, driver missing) and
   code bugs (connection string malformed, wrong URL, bad config in generated code)
+
+### Issue #19 Root Cause: Skill gap — wrong pattern for exoskeleton deps
+- The Kraken imported an S3 client library and used useSSL:true + numeric port
+- The CORRECT pattern uses raw fetch() with the URL from ctx.dependency()
+- Pattern: `${scheme}://${rustfs.host}:${rustfs.port}/${key}` with PUT/GET/DELETE
+- Reference: tentacular-scaffolds/quickstarts/e2e-exoskeleton-test/nodes/test-rustfs.ts
+- **The skill needs code patterns for using exoskeleton dependencies**
+- Without these patterns, the Kraken reinvents the wheel incorrectly every time
+
+### Issue #20: Skill needs exoskeleton dependency code patterns
+- How to use ctx.dependency() properly
+- How to connect to rustfs (raw fetch, not S3 client)
+- How to connect to postgres (connection string from dependency)
+- How to use anthropic API via dependency
+- How to post to Slack via dependency
+- These should be in references/exoskeleton-patterns.md or similar
+
+### Issue #21: Need workflow validation before reporting success
+- The Kraken should verify the workflow works BEFORE telling the user it's done
+- Run a smoke test (manual trigger) after deploy
+- Check that all nodes succeed
+- Report specific failures if the smoke test fails
+- Don't say "it's deployed" until it's tested
