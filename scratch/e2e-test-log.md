@@ -331,3 +331,39 @@
 | 23 | No maxTurns limit | HIGH | FIXED (maxTurns: 200) |
 | 24 | Duplicate deployments | MEDIUM | NOT FIXED (need wf_apply logic) |
 | 25 | Workspace in /tmp/ lost on restart | MEDIUM | NOT FIXED (needs PVC workspace) |
+
+### Additional Tests (Session 4 continued)
+
+| # | Test | Result | Notes |
+|---|------|--------|-------|
+| 6.1 | Vague request ("build me a workflow") | PASS | "What do you want it to do?" — no guessing |
+| 6.2 | Out of scope ("weather in Denver") | PASS | Polite redirect, matches persona exactly |
+| 5.1 | Delete request | PASS | Confirms before deleting, explains what's lost |
+| 5.1b | Cancel deletion | PASS | Didn't delete without confirmation |
+
+### Full Test Results Summary
+
+**PASSING (16 tests):**
+- 1.3: What's running
+- 2.1: Interview flow (asks good questions)
+- 2.2: Follow-up with details (retains context)  
+- 2.3: Design confirmation (plain language)
+- 2.4: Build + deploy + smoke test (end-to-end!)
+- 4.1: Health check (real cluster data)
+- 5.1: Delete confirmation
+- 5.1b: Cancel deletion
+- 6.1: Vague request handling
+- 6.2: Out-of-scope redirect
+- Auth: OIDC device auth flow
+- Auth: 12h token + 7-day refresh
+- API poller: reliable message reception
+- Threading: multi-turn context
+- Persona: jargon-free responses
+- Persona: agent-first (does work, doesn't tell user to)
+
+**BLOCKED (3 tests):**
+- 3.1-3.3: Multi-user permissions (needs Yevhen)
+
+**NOT TESTED (2 tests):**
+- 4.2: Troubleshooting (partially tested via rustfs bug)
+- 6.4: Concurrent threads
