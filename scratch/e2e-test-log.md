@@ -214,3 +214,11 @@
 - Snapshot storage: rustfs port 9000 misconfigured
 - SPIFFE CSI driver not running on node
 - All correctly reported by The Kraken (after persona fix)
+
+### Issue #19: Kraken misattributed its own code bug as a platform issue
+- "Invalid port : 9000" is a malformed port parameter in the generated workflow code
+  (space before colon), NOT a platform/rustfs config issue
+- rustfs IS running and listening on port 9000 in tentacular-exoskeleton
+- The Kraken should have recognized this as a bug in its own code and offered to fix it
+- Persona needs: distinguish between infra issues (image pull, driver missing) and
+  code bugs (connection string malformed, wrong URL, bad config in generated code)
