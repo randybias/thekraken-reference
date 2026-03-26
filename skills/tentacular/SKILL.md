@@ -333,6 +333,17 @@ Read `references/contract-model.md` when:
 - Working with exoskeleton services
 - Configuring SSO/auth for deploy
 
+## Exoskeleton Dependency Code Patterns
+
+Use `ctx.dependency("name")` to access managed services. Use raw
+`fetch()` for RustFS — do NOT import S3 client libraries. All values
+from `ctx.dependency()` are strings.
+
+Read `references/exoskeleton-patterns.md` when:
+- Writing node code that accesses RustFS, PostgreSQL, Slack, or Anthropic
+- Declaring contract dependencies in workflow.yaml
+- Debugging connection issues with managed services
+
 ## Authorization
 
 Tentacles use POSIX-like owner/group/mode permissions enforced at the
@@ -368,6 +379,19 @@ Read `references/deployment-ops.md` when:
 - Configuring environment settings
 - Running dependency preflight checks
 
+## The Kraken (Slack Bot)
+
+The Kraken is a Slack bot that provides a natural-language conversational
+interface to Tentacular. It uses the Claude Agent SDK in-process (no
+Docker containers) and connects to the MCP server for cluster operations.
+Each Slack user authenticates via OIDC device auth flow -- no shared
+bearer token.
+
+Read `references/thekraken.md` when:
+- Understanding The Kraken's architecture and deployment model
+- Configuring the Slack bot, OIDC authentication, or MCP server connection
+- Debugging agent execution, thread support, or scheduled tasks
+
 ---
 
 ## References Index
@@ -388,3 +412,5 @@ Read `references/deployment-ops.md` when:
 | `references/authorization.md` | Permission model, presets, CLI/MCP tools |
 | `references/scaffold-lifecycle.md` | Scaffold lifecycle, CLI reference, extraction heuristics |
 | `references/error-recovery.md` | Error playbooks and triage |
+| `references/exoskeleton-patterns.md` | Code patterns for rustfs, postgres, Slack, Anthropic deps |
+| `references/thekraken.md` | The Kraken Slack bot architecture and deployment |

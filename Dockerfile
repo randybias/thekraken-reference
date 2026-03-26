@@ -30,8 +30,9 @@ RUN if [ "$TNTC_VERSION" = "latest" ]; then \
   && curl -fsSL "https://github.com/randybias/tentacular/releases/download/${TNTC_VERSION}/tntc_linux_${TNTC_ARCH}" -o /usr/local/bin/tntc \
   && chmod +x /usr/local/bin/tntc
 
-# Bundle Tentacular SKILL.md
+# Bundle Tentacular skill (SKILL.md + references/)
 COPY skills/tentacular/SKILL.md /app/SKILL.md
+COPY skills/tentacular/references/ /app/references/
 
 # Bundle default group configs (persona, global memory)
 COPY groups/ /app/groups/
