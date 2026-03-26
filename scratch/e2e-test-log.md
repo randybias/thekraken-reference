@@ -172,3 +172,19 @@
 - 20 min of work with no Slack messages to the user
 - Should use send_message IPC for progress: "Scaffolding...", "Testing...", 
   "Deploying...", "Hit an issue: [description]"
+
+### Issue #18: SSO session idle timeout too short for refresh tokens
+- Access token (12h) expires, refresh fails because SSO session (12h) also expired
+- Fixed: SSO session idle = 7 days, max = 30 days, offline = 30 days
+- Now: access token refreshes every 12h, refresh token valid for 7 days of inactivity
+- Users authenticate once per week at most
+
+### Keycloak Config (final)
+| Setting | Value |
+|---------|-------|
+| Client access token lifetime | 12 hours |
+| Realm SSO session idle | 7 days |
+| Realm SSO session max | 30 days |
+| Offline session idle | 30 days |
+| Refresh token rotation | OFF |
+| Email in access token | YES |

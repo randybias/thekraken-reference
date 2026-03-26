@@ -119,3 +119,20 @@ RECEIVED:
 - Ask about collaboration early ("will anyone else use this?")
 - Use the bot's own Slack token — never ask users for credentials
 - Agent does ALL work — never tell users to run commands
+
+## Keycloak Token Lifetimes for Bots
+
+Access token and SSO session are DIFFERENT lifetimes. A common mistake:
+
+- Access token = 12h (how long the JWT is valid)
+- SSO session idle = 12h (how long the refresh token works)
+- Result: both expire at the same time → refresh FAILS
+
+Correct config for a bot:
+- Access token = 12h (short enough for security)
+- SSO session idle = 7 days (refresh token stays valid between access token renewals)
+- SSO session max = 30 days (hard limit on total session duration)
+- Refresh token rotation = OFF (or high reuse count)
+
+This means: user authenticates once, access token auto-refreshes every 12h,
+only need re-auth after 7 days of inactivity.
