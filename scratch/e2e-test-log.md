@@ -273,3 +273,23 @@
 - Build 3: Same — timed out in debugging loop
 - Root causes: SPIFFE CSI driver missing, wrong engine image, no maxTurns
 - Fixes applied: disabled SPIFFE, correct registry, maxTurns: 200
+
+## Session 4: Build + Smoke Test SUCCESS
+
+### Test 2.3+2.4: Build and verify workflow — PASS
+- Built fresh rafay-competitor-monitor with correct rustfs patterns
+- Used /app/references/exoskeleton-patterns.md as instructed
+- Deployed to tent-dev without SPIFFE issues (disabled)
+- Smoke test: all 3 nodes passed (fetch, snapshot, analyze)
+- Fetched 126KB from rafay.co, stored baseline in rustfs
+- Correctly skipped analysis on first run (no prior snapshot)
+- Response: NO JARGON, plain language, clear result
+- Time: 9 minutes (scaffold + deploy + smoke test)
+- maxTurns: 200 prevented infinite loops
+
+### What Made It Work
+1. Exoskeleton patterns reference (/app/references/exoskeleton-patterns.md) — correct rustfs usage
+2. SPIFFE disabled on MCP server — no volume mount failures
+3. maxTurns: 200 — agent doesn't get stuck
+4. Jargon-free persona — clean user-facing output
+5. 8Gi memory — no OOM during build
