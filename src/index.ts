@@ -377,13 +377,19 @@ async function processGroupMessages(slotKey: string): Promise<boolean> {
           .replace(/\bnamespace\b/gi, 'workspace')
           .replace(/\bnamespaces\b/gi, 'workspaces')
           .replace(/\bDAG\b/g, 'workflow')
-          .replace(/\bpod\b/gi, (match) => {
-            // Don't replace inside URLs or code blocks
-            return match;
-          })
+          .replace(/\bthe pod\b/gi, 'the service')
+          .replace(/\bpod is\b/gi, 'service is')
+          .replace(/\bpod\b/gi, 'service')
+          .replace(/\bcontainer image\b/gi, 'system image')
+          .replace(/\bcontainer\b/gi, 'service')
           .replace(/\bcron expression\b/gi, 'schedule')
           .replace(/\bgVisor\b/gi, 'secure sandbox')
           .replace(/\brustfs\b/gi, 'storage')
+          .replace(/\bwebhook\b/gi, 'system process')
+          .replace(/\bConfigMap\b/gi, 'configuration')
+          .replace(/\bconfigmap\b/gi, 'configuration')
+          .replace(/\bSPIFFE\b/gi, 'security system')
+          .replace(/\bCSI driver\b/gi, 'system driver')
           .replace(/`kubectl [^`]+`/g, '_(system command)_')
           .replace(/`tntc [^`]+`/g, '_(system command)_');
 

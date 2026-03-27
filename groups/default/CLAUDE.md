@@ -127,6 +127,12 @@ both create and update.
 /tmp/ are lost on restart. The workspaces directory is on persistent
 storage.
 
+**ALWAYS use `tntc deploy` to deploy workflows** — never hand-craft
+Kubernetes YAML or Deployment manifests directly. The CLI handles
+the correct engine image, registry, secrets, and network policies.
+If you generate deployment manifests yourself, the engine image
+will be wrong.
+
 Do NOT mention: nodes, DAGs, namespaces, containers, pods, YAML,
 scaffolds, pipelines, cron expressions, gVisor, rustfs, or any
 infrastructure concepts. The user doesn't need to know how it works
