@@ -395,3 +395,30 @@
   - rustfs → storage
   - kubectl/tntc commands → (system command)
 - Catches jargon that leaks through despite persona instructions
+
+## Session 5 Observations
+
+### Thread handling — mostly working
+- Start hook fires correctly on build requests
+- Jargon filter catches most terms
+- Multi-turn conversations work in threads
+- API poller + 16h pod uptime = stable
+
+### Issue #26: Stop hook doesn't filter "pod" and "container"
+- "pod" regex was left as passthrough to avoid false positives in URLs
+- "container" not in the filter list at all
+- Kraken said "The uptime pod is stuck" and "container image"
+- Fix: add pod/container to filter with word-boundary matching
+
+### Issue #27: Agent invents wrong engine image name
+- Agent used ghcr.io/tentacular-sh/runtime:latest (doesn't exist)
+- Should use ghcr.io/randybias/tentacular-engine:latest
+- tntc config has registry=ghcr.io/randybias but agent bypassed tntc
+  and generated the deployment YAML directly
+- Need: persona instruction to ALWAYS use tntc deploy, never hand-craft deployments
+- Or: add engine image to tntc config and have skill reference it
+
+### Issue #28: Agent intro appeared mid-thread
+- "I'm The Kraken" intro message appeared inside a build thread
+- Agent used send_message IPC which went to the same thread
+- The intro should only appear on first-ever interaction, not mid-conversation
