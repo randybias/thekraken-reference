@@ -77,16 +77,10 @@ export function createSlackChannel(opts: SlackChannelOpts): SlackChannel {
 
   // --- Shared message processing ---
 
-  async function resolveDisplayName(
-    userId: string,
-  ): Promise<string> {
+  async function resolveDisplayName(userId: string): Promise<string> {
     try {
       const info = await app.client.users.info({ user: userId });
-      return (
-        info.user?.profile?.display_name ||
-        info.user?.real_name ||
-        userId
-      );
+      return info.user?.profile?.display_name || info.user?.real_name || userId;
     } catch {
       return userId;
     }
@@ -289,11 +283,7 @@ export function createSlackChannel(opts: SlackChannelOpts): SlackChannel {
           limit: 50,
         });
         for (const msg of result.messages || []) {
-          if (
-            msg.reply_count &&
-            (msg.reply_count as number) > 0 &&
-            msg.ts
-          ) {
+          if (msg.reply_count && (msg.reply_count as number) > 0 && msg.ts) {
             activeThreads.set(msg.ts as string, channelId);
           }
         }
@@ -325,9 +315,7 @@ export function createSlackChannel(opts: SlackChannelOpts): SlackChannel {
     pollTimer = setInterval(() => {
       pollAllChannels()
         .then(() => pollActiveThreads())
-        .catch((err) =>
-          logger.warn({ err }, 'API poll cycle failed'),
-        );
+        .catch((err) => logger.warn({ err }, 'API poll cycle failed'));
     }, POLL_INTERVAL_MS);
 
     logger.info(

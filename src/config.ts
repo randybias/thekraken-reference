@@ -4,10 +4,7 @@ import path from 'path';
 import { readEnvFile } from './env.js';
 
 // Read config values from .env (falls back to process.env).
-const envConfig = readEnvFile([
-  'ASSISTANT_NAME',
-  'TENTACULAR_MCP_URL',
-]);
+const envConfig = readEnvFile(['ASSISTANT_NAME', 'TENTACULAR_MCP_URL']);
 
 export const ASSISTANT_NAME =
   process.env.ASSISTANT_NAME || envConfig.ASSISTANT_NAME || 'Kraken';

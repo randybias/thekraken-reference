@@ -773,7 +773,9 @@ export function setUserToken(
 }
 
 export function deleteUserToken(slackUserId: string): void {
-  db.prepare('DELETE FROM user_tokens WHERE slack_user_id = ?').run(slackUserId);
+  db.prepare('DELETE FROM user_tokens WHERE slack_user_id = ?').run(
+    slackUserId,
+  );
 }
 
 // --- JSON migration ---

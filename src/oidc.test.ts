@@ -134,9 +134,7 @@ describe('initiateDeviceAuth', () => {
 
     expect(result.device_code).toBe('dev-code-abc');
     expect(result.user_code).toBe('XXXX-YYYY');
-    expect(result.verification_uri).toBe(
-      'https://keycloak.example.com/device',
-    );
+    expect(result.verification_uri).toBe('https://keycloak.example.com/device');
     expect(result.verification_uri_complete).toBe(
       'https://keycloak.example.com/device?user_code=XXXX-YYYY',
     );

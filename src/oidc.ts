@@ -19,7 +19,11 @@ import { logger } from './logger.js';
 
 // --- Config helpers ---
 
-function getConfig(): { issuer: string; clientId: string; clientSecret: string } {
+function getConfig(): {
+  issuer: string;
+  clientId: string;
+  clientSecret: string;
+} {
   // Read from process.env at call time so that:
   //  (a) tests can control values by setting/deleting process.env keys, and
   //  (b) production deployments provide values via K8s ConfigMap/Secret env vars.
@@ -148,7 +152,9 @@ export async function pollForToken(
         continue;
       }
       if (body.error === 'expired_token') {
-        throw new Error('Device code expired — user did not complete login in time');
+        throw new Error(
+          'Device code expired — user did not complete login in time',
+        );
       }
       if (body.error === 'access_denied') {
         throw new Error('User denied the authorization request');
@@ -163,7 +169,9 @@ export async function pollForToken(
     throw new Error(`Token poll failed (${res.status})`);
   }
 
-  throw new Error('Device code deadline exceeded — user did not complete login in time');
+  throw new Error(
+    'Device code deadline exceeded — user did not complete login in time',
+  );
 }
 
 /**
