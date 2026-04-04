@@ -14,12 +14,12 @@ vi.mock('./logger.js', () => ({
 import { setSlackConnected, startHealthServer } from './health.js';
 
 // Helper: make an HTTP GET request to localhost
-function get(
-  port: number,
-  path: string,
+function _get(
+  _port: number,
+  _path: string,
 ): Promise<{ statusCode: number; body: string }> {
   return new Promise((resolve, reject) => {
-    const req = http.get(`http://127.0.0.1:${port}${path}`, (res) => {
+    const req = http.get(`http://127.0.0.1:${_port}${_path}`, (res) => {
       let body = '';
       res.on('data', (chunk) => {
         body += chunk;
@@ -31,7 +31,7 @@ function get(
 }
 
 // Use a unique port per test file to avoid conflicts
-const TEST_PORT = 13001;
+const _TEST_PORT = 13001;
 
 // Patch HEALTH_PORT by controlling the module via vi.stubEnv is not viable since
 // health.ts hardcodes 3000. We test by importing after setting up a real server
@@ -81,7 +81,7 @@ function captureHandler(): (
   let captured:
     | ((req: http.IncomingMessage, res: http.ServerResponse) => void)
     | null = null;
-  const origCreate = http.createServer.bind(http);
+  const _origCreate = http.createServer.bind(http);
   vi.spyOn(http, 'createServer').mockImplementationOnce((handler: any) => {
     captured = handler;
     // Return a fake server that does nothing

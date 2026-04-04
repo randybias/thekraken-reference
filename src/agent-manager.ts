@@ -356,15 +356,25 @@ export async function runAgent(
   // Write tntc token cache so CLI can authenticate as the user.
   // This enables tntc deploy/scaffold commands without device auth flow.
   if (input.userToken) {
-    const tokensDir = path.join(process.env.HOME || '/home/node', '.tentacular', 'tokens');
+    const tokensDir = path.join(
+      process.env.HOME || '/home/node',
+      '.tentacular',
+      'tokens',
+    );
     fs.mkdirSync(tokensDir, { recursive: true });
     const tokenCache = {
       access_token: input.userToken,
       refresh_token: input.userRefreshToken || '',
-      expires_at: input.userTokenExpiresAt || new Date(Date.now() + 3600_000).toISOString(),
+      expires_at:
+        input.userTokenExpiresAt ||
+        new Date(Date.now() + 3600_000).toISOString(),
       email: input.userEmail || '',
     };
-    fs.writeFileSync(path.join(tokensDir, 'default.json'), JSON.stringify(tokenCache), { mode: 0o600 });
+    fs.writeFileSync(
+      path.join(tokensDir, 'default.json'),
+      JSON.stringify(tokenCache),
+      { mode: 0o600 },
+    );
   }
 
   try {
@@ -410,9 +420,7 @@ export async function runAgent(
           TZ: process.env.TZ,
           // Transitive trust: pass user's OIDC tokens so tntc CLI
           // can authenticate as the user without device auth flow.
-          ...(input.userToken
-            ? { TNTC_ACCESS_TOKEN: input.userToken }
-            : {}),
+          ...(input.userToken ? { TNTC_ACCESS_TOKEN: input.userToken } : {}),
           ...(input.userRefreshToken
             ? { TNTC_REFRESH_TOKEN: input.userRefreshToken }
             : {}),

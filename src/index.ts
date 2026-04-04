@@ -22,7 +22,6 @@ import {
   getThreadSession,
   hasThreadSession,
   hasOutboundInThread,
-  clearThreadSessionIds,
   initDatabase,
   setRegisteredGroup,
   setRouterState,
@@ -241,7 +240,7 @@ async function processGroupMessages(slotKey: string): Promise<boolean> {
 
   const prompt = formatMessages(missedMessages, TIMEZONE);
 
-  const previousCursor = lastAgentTimestamp[cursorKey] || '';
+  const _previousCursor = lastAgentTimestamp[cursorKey] || '';
   // Cursor deferred until after successful processing — prevents message
   // loss if the pod is killed while runAgent() is in progress.
 

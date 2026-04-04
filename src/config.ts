@@ -14,7 +14,7 @@ export const IPC_POLL_INTERVAL = 1000;
 
 // Absolute paths
 const PROJECT_ROOT = process.cwd();
-const HOME_DIR = process.env.HOME || os.homedir();
+const _HOME_DIR = process.env.HOME || os.homedir();
 
 export const STORE_DIR = path.resolve(PROJECT_ROOT, 'store');
 export const GROUPS_DIR = path.resolve(PROJECT_ROOT, 'groups');

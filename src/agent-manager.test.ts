@@ -478,6 +478,7 @@ describe('runAgent — scheduled task', () => {
         capturedPrompts.push(msg.message.content);
         break; // just capture first message
       }
+      yield; // satisfy require-yield
     });
 
     const input: AgentInput = {
@@ -502,6 +503,7 @@ describe('runAgent — scheduled task', () => {
         capturedPrompts.push(msg.message.content);
         break;
       }
+      yield; // satisfy require-yield
     });
 
     const input: AgentInput = {

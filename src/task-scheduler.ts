@@ -4,7 +4,6 @@ import fs from 'fs';
 import { ASSISTANT_NAME, SCHEDULER_POLL_INTERVAL, TIMEZONE } from './config.js';
 import { runAgent } from './agent-manager.js';
 import {
-  getAllTasks,
   getDueTasks,
   getTaskById,
   logTaskRun,
