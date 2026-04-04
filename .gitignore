@@ -13,10 +13,13 @@ logs/
 groups/*
 !groups/main/
 !groups/global/
+!groups/default/
 groups/main/*
 groups/global/*
+groups/default/*
 !groups/main/CLAUDE.md
 !groups/global/CLAUDE.md
+!groups/default/CLAUDE.md
 
 # Secrets
 *.keys.json

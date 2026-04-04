@@ -1,0 +1,301 @@
+/**
+ * Slack channel for The Kraken.
+ *
+ * Dual-mode transport controlled by SLACK_MODE env var:
+ *   - "http" (default/production): Bolt HTTP receiver on port 3000.
+ *     Slack POSTs events to /slack/events. Stateless, no polling needed.
+ *   - "socket": Bolt Socket Mode (WebSocket). Useful for local dev
+ *     without a public HTTPS endpoint.
+ *
+ * Both modes feed through the same app.event('message', ...) handler.
+ * Outbound messages are tracked via storeOutboundMessage() for restart resilience.
+ */
+import { App, LogLevel } from '@slack/bolt';
+import type { CustomRoute } from '@slack/bolt/dist/receivers/custom-routes.js';
+
+import { readEnvFile } from '../env.js';
+import { logger } from '../logger.js';
+import { storeOutboundMessage } from '../db.js';
+import { NewMessage, OnChatMetadata, OnInboundMessage } from '../types.js';
+
+export interface SlackChannelOpts {
+  onMessage: OnInboundMessage;
+  onChatMetadata: OnChatMetadata;
+  knownChannelIds?: string[];
+  /** Bolt CustomRoute for /healthz — provided in HTTP mode, omit in socket mode. */
+  healthRoute?: CustomRoute;
+}
+
+export interface SlackChannel {
+  name: string;
+  connect(): Promise<void>;
+  sendMessage(
+    channelId: string,
+    text: string,
+    threadTs?: string,
+  ): Promise<void>;
+  isConnected(): boolean;
+  ownsJid(jid: string): boolean;
+  setTyping(channelId: string, isTyping: boolean): Promise<void>;
+  disconnect(): Promise<void>;
+  /** Epoch ms of last event received. */
+  lastEventTime(): number;
+  /** Discover all channels the bot is a member of. */
+  discoverChannels(): Promise<
+    Array<{
+      id: string;
+      name: string;
+      type: 'public' | 'private' | 'dm' | 'mpim';
+    }>
+  >;
+  /** Resolve a Slack user ID to their email address. */
+  resolveUserEmail(userId: string): Promise<string | undefined>;
+}
+
+function jidFromChannelId(channelId: string): string {
+  return channelId;
+}
+
+export function createSlackChannel(opts: SlackChannelOpts): SlackChannel {
+  const slackMode = process.env.SLACK_MODE || 'http';
+
+  let app: App;
+
+  if (slackMode === 'http') {
+    const secrets = readEnvFile(['SLACK_BOT_TOKEN', 'SLACK_SIGNING_SECRET']);
+    const botToken = process.env.SLACK_BOT_TOKEN || secrets.SLACK_BOT_TOKEN;
+    const signingSecret =
+      process.env.SLACK_SIGNING_SECRET || secrets.SLACK_SIGNING_SECRET;
+
+    if (!botToken || !signingSecret) {
+      throw new Error(
+        'SLACK_BOT_TOKEN and SLACK_SIGNING_SECRET are required for HTTP mode. Set them in .env',
+      );
+    }
+
+    const customRoutes: CustomRoute[] = [];
+    if (opts.healthRoute) {
+      customRoutes.push(opts.healthRoute);
+    }
+
+    app = new App({
+      token: botToken,
+      signingSecret,
+      customRoutes,
+      processBeforeResponse: true,
+      logLevel: LogLevel.WARN,
+    });
+  } else {
+    const secrets = readEnvFile(['SLACK_BOT_TOKEN', 'SLACK_APP_TOKEN']);
+    const botToken = process.env.SLACK_BOT_TOKEN || secrets.SLACK_BOT_TOKEN;
+    const appToken = process.env.SLACK_APP_TOKEN || secrets.SLACK_APP_TOKEN;
+
+    if (!botToken || !appToken) {
+      throw new Error(
+        'SLACK_BOT_TOKEN and SLACK_APP_TOKEN are required for socket mode. Set them in .env',
+      );
+    }
+
+    app = new App({
+      token: botToken,
+      socketMode: true,
+      appToken,
+      logLevel: LogLevel.WARN,
+    });
+  }
+
+  let connected = false;
+  let botUserId: string | undefined;
+
+  // Track channels for auto-registration context
+  const knownChannels = new Set<string>(opts.knownChannelIds || []);
+
+  // --- Event flow tracking ---
+  let _lastEventTime = Date.now();
+
+  function touchEvent(): void {
+    _lastEventTime = Date.now();
+  }
+
+  // --- Shared message processing ---
+
+  async function resolveDisplayName(userId: string): Promise<string> {
+    try {
+      const info = await app.client.users.info({ user: userId });
+      return info.user?.profile?.display_name || info.user?.real_name || userId;
+    } catch {
+      return userId;
+    }
+  }
+
+  function normalizeContent(text: string): string {
+    if (botUserId) {
+      return text.replace(
+        new RegExp(`<@${botUserId}>`, 'g'),
+        `@${process.env.ASSISTANT_NAME || 'Kraken'}`,
+      );
+    }
+    return text;
+  }
+
+  async function processSlackMessage(
+    channelId: string,
+    msg: {
+      ts: string;
+      thread_ts?: string;
+      text?: string;
+      user?: string;
+      bot_id?: string;
+      subtype?: string;
+    },
+  ): Promise<void> {
+    // Skip message subtypes (edits, joins, etc.) except bot_message
+    if (msg.subtype && msg.subtype !== 'bot_message') return;
+    if (!msg.text) return;
+
+    // Only filter our OWN bot messages
+    const isBotMessage = msg.user === botUserId;
+    const jid = jidFromChannelId(channelId);
+
+    knownChannels.add(channelId);
+    touchEvent();
+
+    const senderName =
+      msg.user && msg.user !== botUserId
+        ? await resolveDisplayName(msg.user)
+        : msg.user || 'unknown';
+
+    opts.onChatMetadata(
+      jid,
+      new Date(parseFloat(msg.ts) * 1000).toISOString(),
+      undefined,
+      'slack',
+      channelId.startsWith('C'),
+    );
+
+    const newMessage: NewMessage = {
+      id: `slack-${msg.ts}`,
+      chat_jid: jid,
+      sender: msg.user || msg.bot_id || 'unknown',
+      sender_name: senderName,
+      content: normalizeContent(msg.text),
+      timestamp: new Date(parseFloat(msg.ts) * 1000).toISOString(),
+      is_from_me: msg.user === botUserId,
+      is_bot_message: isBotMessage,
+      thread_ts: msg.thread_ts,
+    };
+
+    opts.onMessage(jid, newMessage);
+  }
+
+  // --- Event handler — works with both HTTP and Socket Mode transports ---
+
+  app.event('message', async ({ event }) => {
+    const msg = event as {
+      type: string;
+      subtype?: string;
+      text?: string;
+      ts: string;
+      thread_ts?: string;
+      channel: string;
+      user?: string;
+      bot_id?: string;
+    };
+    await processSlackMessage(msg.channel, msg);
+  });
+
+  // --- Public interface ---
+
+  return {
+    name: 'slack',
+
+    ownsJid(_jid: string): boolean {
+      return true;
+    },
+
+    async connect() {
+      await app.start();
+      connected = true;
+
+      try {
+        const auth = await app.client.auth.test();
+        botUserId = auth.user_id as string;
+        logger.info({ botUserId, mode: slackMode }, 'Slack connected');
+      } catch (err) {
+        logger.warn({ err }, 'Could not resolve bot user ID');
+      }
+    },
+
+    async sendMessage(channelId: string, text: string, threadTs?: string) {
+      try {
+        const result = await app.client.chat.postMessage({
+          channel: channelId,
+          text,
+          ...(threadTs ? { thread_ts: threadTs } : {}),
+        });
+        storeOutboundMessage(
+          channelId,
+          threadTs,
+          result.ts as string | undefined,
+          text,
+          'sent',
+        );
+      } catch (err) {
+        storeOutboundMessage(
+          channelId,
+          threadTs,
+          undefined,
+          text,
+          'failed',
+          String(err),
+        );
+        throw err;
+      }
+    },
+
+    isConnected() {
+      return connected;
+    },
+
+    lastEventTime() {
+      return _lastEventTime;
+    },
+
+    async setTyping(_channelId: string, _isTyping: boolean) {
+      // Slack does not expose a public typing indicator API for bots.
+    },
+
+    async discoverChannels() {
+      const result = await app.client.users.conversations({
+        types: 'public_channel,private_channel,im,mpim',
+        limit: 200,
+      });
+      return (result.channels || []).map((ch) => ({
+        id: ch.id as string,
+        name: (ch.name || ch.user || ch.id) as string,
+        type: ch.is_im
+          ? ('dm' as const)
+          : ch.is_mpim
+            ? ('mpim' as const)
+            : ch.is_private
+              ? ('private' as const)
+              : ('public' as const),
+      }));
+    },
+
+    async resolveUserEmail(userId: string) {
+      try {
+        const info = await app.client.users.info({ user: userId });
+        return info.user?.profile?.email || undefined;
+      } catch {
+        return undefined;
+      }
+    },
+
+    async disconnect() {
+      await app.stop();
+      connected = false;
+      logger.info('Slack disconnected');
+    },
+  };
+}

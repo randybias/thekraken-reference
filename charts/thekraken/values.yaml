@@ -1,0 +1,116 @@
+namespace:
+  create: true
+  name: tentacular-kraken
+
+replicaCount: 1
+
+image:
+  repository: ghcr.io/randybias/thekraken
+  pullPolicy: IfNotPresent
+  tag: ""  # Defaults to .Chart.AppVersion
+
+imagePullSecrets: []
+
+serviceAccount:
+  create: true
+  name: ""
+
+podSecurityContext:
+  fsGroup: 1000
+
+securityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: false  # false: SQLite needs write access to /app/data
+  capabilities:
+    drop:
+      - ALL
+
+resources:
+  requests:
+    cpu: 500m
+    memory: 1Gi
+  limits:
+    cpu: 4000m
+    memory: 8Gi
+
+# Health probe configuration
+livenessProbe:
+  httpGet:
+    path: /healthz
+    port: 3000
+  initialDelaySeconds: 10
+  periodSeconds: 30
+  failureThreshold: 3
+
+readinessProbe:
+  httpGet:
+    path: /healthz
+    port: 3000
+  initialDelaySeconds: 5
+  periodSeconds: 10
+  failureThreshold: 6
+
+persistence:
+  enabled: true
+  size: 1Gi
+  accessMode: ReadWriteOnce
+  storageClass: ""  # Uses cluster default
+
+# Non-secret configuration (ConfigMap)
+config:
+  # Anthropic model to use
+  anthropicModel: "claude-opus-4-6"
+  # Assistant name shown in Slack
+  assistantName: "Kraken"
+  # Timezone for scheduled tasks (defaults to UTC)
+  timezone: "UTC"
+  # Container registry for tentacular engine images (used by tntc deploy)
+  registry: "ghcr.io/randybias"
+
+slack:
+  mode: "http"  # "http" for Events API (prod), "socket" for Socket Mode (dev)
+
+ingress:
+  enabled: true
+  host: "kraken.eastus-dev1.ospo-dev.miralabs.dev"
+  clusterIssuer: "letsencrypt-prod"
+
+# Secrets — set at install time, never committed
+# helm install ... --set secrets.slackBotToken=xoxb-...
+secrets:
+  slackBotToken: ""
+  slackAppToken: ""
+  slackSigningSecret: ""  # Required for HTTP mode (from Slack app Basic Information)
+  anthropicApiKey: ""
+  oidcClientSecret: ""
+  # Optional: reference an existing Secret instead of creating one
+  existingSecret: ""
+
+# tentacular-mcp connection
+mcp:
+  url: "http://tentacular-mcp:8080"
+  # Port for in-cluster NetworkPolicy egress rule
+  port: 8080
+
+# OIDC configuration for per-user authentication via Keycloak device auth flow.
+# issuer and clientId are non-sensitive — clientSecret goes in secrets above.
+# NOTE: The Keycloak client must be confidential type with device authorization enabled.
+#   Client Settings → Advanced → OAuth 2.0 Device Authorization Grant Enabled
+oidc:
+  issuer: ""    # e.g. https://keycloak.example.com/realms/tentacular
+  clientId: ""  # OIDC client ID (confidential client)
+
+networkPolicy:
+  enabled: true
+
+gitState:
+  enabled: false
+  repoUrl: ""
+  branch: "main"
+  credentialsSecret: ""  # K8s Secret with key 'token' (HTTPS PAT)
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

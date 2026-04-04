@@ -73,6 +73,11 @@ function createSchema(database: Database.Database): void {
       group_folder TEXT PRIMARY KEY,
       session_id TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS thread_sessions (
+      key TEXT PRIMARY KEY,
+      session_id TEXT NOT NULL,
+      last_active TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS registered_groups (
       jid TEXT PRIMARY KEY,
       name TEXT NOT NULL,
@@ -82,6 +87,29 @@ function createSchema(database: Database.Database): void {
       container_config TEXT,
       requires_trigger INTEGER DEFAULT 1
     );
+    CREATE TABLE IF NOT EXISTS user_tokens (
+      slack_user_id TEXT PRIMARY KEY,
+      access_token TEXT NOT NULL,
+      refresh_token TEXT NOT NULL,
+      expires_at INTEGER NOT NULL,
+      keycloak_sub TEXT,
+      email TEXT,
+      updated_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS outbound_messages (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      chat_jid TEXT NOT NULL,
+      thread_ts TEXT,
+      slack_ts TEXT,
+      content TEXT NOT NULL,
+      sent_at TEXT NOT NULL,
+      delivery_status TEXT NOT NULL DEFAULT 'sent',
+      error TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_outbound_thread
+      ON outbound_messages(chat_jid, thread_ts);
+    CREATE INDEX IF NOT EXISTS idx_outbound_sent_at
+      ON outbound_messages(sent_at);
   `);
 
   // Add context_mode column if it doesn't exist (migration for existing DBs)
@@ -118,6 +146,22 @@ function createSchema(database: Database.Database): void {
   } catch {
     /* column already exists */
   }
+
+  // Add thread_ts column to messages if it doesn't exist (migration for existing DBs)
+  try {
+    database.exec(`ALTER TABLE messages ADD COLUMN thread_ts TEXT`);
+  } catch {
+    /* column already exists */
+  }
+
+  // Create thread_sessions table if it doesn't exist (migration for existing DBs)
+  database.exec(`
+    CREATE TABLE IF NOT EXISTS thread_sessions (
+      key TEXT PRIMARY KEY,
+      session_id TEXT NOT NULL,
+      last_active TEXT NOT NULL
+    )
+  `);
 
   // Add channel and is_group columns if they don't exist (migration for existing DBs)
   try {
@@ -262,7 +306,7 @@ export function setLastGroupSync(): void {
  */
 export function storeMessage(msg: NewMessage): void {
   db.prepare(
-    `INSERT OR REPLACE INTO messages (id, chat_jid, sender, sender_name, content, timestamp, is_from_me, is_bot_message) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT OR REPLACE INTO messages (id, chat_jid, sender, sender_name, content, timestamp, is_from_me, is_bot_message, thread_ts) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     msg.id,
     msg.chat_jid,
@@ -272,6 +316,7 @@ export function storeMessage(msg: NewMessage): void {
     msg.timestamp,
     msg.is_from_me ? 1 : 0,
     msg.is_bot_message ? 1 : 0,
+    msg.thread_ts ?? null,
   );
 }
 
@@ -287,9 +332,10 @@ export function storeMessageDirect(msg: {
   timestamp: string;
   is_from_me: boolean;
   is_bot_message?: boolean;
+  thread_ts?: string;
 }): void {
   db.prepare(
-    `INSERT OR REPLACE INTO messages (id, chat_jid, sender, sender_name, content, timestamp, is_from_me, is_bot_message) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT OR REPLACE INTO messages (id, chat_jid, sender, sender_name, content, timestamp, is_from_me, is_bot_message, thread_ts) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     msg.id,
     msg.chat_jid,
@@ -299,6 +345,7 @@ export function storeMessageDirect(msg: {
     msg.timestamp,
     msg.is_from_me ? 1 : 0,
     msg.is_bot_message ? 1 : 0,
+    msg.thread_ts ?? null,
   );
 }
 
@@ -316,7 +363,7 @@ export function getNewMessages(
   // Subquery takes the N most recent, outer query re-sorts chronologically.
   const sql = `
     SELECT * FROM (
-      SELECT id, chat_jid, sender, sender_name, content, timestamp, is_from_me
+      SELECT id, chat_jid, sender, sender_name, content, timestamp, is_from_me, thread_ts
       FROM messages
       WHERE timestamp > ? AND chat_jid IN (${placeholders})
         AND is_bot_message = 0 AND content NOT LIKE ?
@@ -361,6 +408,43 @@ export function getMessagesSince(
   return db
     .prepare(sql)
     .all(chatJid, sinceTimestamp, `${botPrefix}:%`, limit) as NewMessage[];
+}
+
+/**
+ * Fetch messages for a specific Slack thread since a given timestamp.
+ * Returns messages with matching thread_ts (including the root if ts == thread_ts).
+ */
+export function getThreadMessagesSince(
+  chatJid: string,
+  threadTs: string,
+  sinceTimestamp: string,
+  botPrefix: string,
+  limit: number = 200,
+): NewMessage[] {
+  const sql = `
+    SELECT * FROM (
+      SELECT id, chat_jid, sender, sender_name, content, timestamp, is_from_me, thread_ts
+      FROM messages
+      WHERE chat_jid = ? AND (thread_ts = ? OR id = ?)
+        AND timestamp > ?
+        AND is_bot_message = 0 AND content NOT LIKE ?
+        AND content != '' AND content IS NOT NULL
+      ORDER BY timestamp DESC
+      LIMIT ?
+    ) ORDER BY timestamp
+  `;
+  // The root message has id = `slack-${thread_ts}` and may not have thread_ts set
+  const rootId = `slack-${threadTs}`;
+  return db
+    .prepare(sql)
+    .all(
+      chatJid,
+      threadTs,
+      rootId,
+      sinceTimestamp,
+      `${botPrefix}:%`,
+      limit,
+    ) as NewMessage[];
 }
 
 export function createTask(
@@ -537,6 +621,71 @@ export function getAllSessions(): Record<string, string> {
   return result;
 }
 
+// --- Thread session accessors ---
+// Key is `<chatJid>:<thread_ts>` — unique per thread per channel
+
+export function getThreadSession(key: string): string | undefined {
+  const row = db
+    .prepare('SELECT session_id FROM thread_sessions WHERE key = ?')
+    .get(key) as { session_id: string } | undefined;
+  return row?.session_id;
+}
+
+export function setThreadSession(key: string, sessionId: string): void {
+  const now = new Date().toISOString();
+  db.prepare(
+    'INSERT OR REPLACE INTO thread_sessions (key, session_id, last_active) VALUES (?, ?, ?)',
+  ).run(key, sessionId, now);
+}
+
+export function touchThreadSession(key: string): void {
+  const now = new Date().toISOString();
+  db.prepare('UPDATE thread_sessions SET last_active = ? WHERE key = ?').run(
+    now,
+    key,
+  );
+}
+
+/** Returns true if the bot has ever participated in this thread (row exists). */
+export function hasThreadSession(key: string): boolean {
+  const row = db
+    .prepare('SELECT 1 FROM thread_sessions WHERE key = ?')
+    .get(key);
+  return !!row;
+}
+
+/**
+ * Clear all session IDs from thread_sessions (e.g., after pod restart).
+ * Keeps the rows so we know which threads the bot participated in.
+ */
+export function clearThreadSessionIds(): void {
+  db.prepare("UPDATE thread_sessions SET session_id = ''").run();
+}
+
+/**
+ * Get recently-active known threads as a Map of thread_ts → channelId.
+ * Used to seed the API poller's activeThreads on startup.
+ * Only returns threads active within the last `maxAgeHours` (default 24).
+ */
+export function getRecentKnownThreads(maxAgeHours = 24): Map<string, string> {
+  const cutoff = new Date(
+    Date.now() - maxAgeHours * 60 * 60 * 1000,
+  ).toISOString();
+  const rows = db
+    .prepare('SELECT key FROM thread_sessions WHERE last_active > ?')
+    .all(cutoff) as { key: string }[];
+  const map = new Map<string, string>();
+  for (const row of rows) {
+    // Key format: "channelId:thread_ts"
+    const colonIdx = row.key.indexOf(':');
+    if (colonIdx === -1) continue;
+    const channelId = row.key.slice(0, colonIdx);
+    const threadTs = row.key.slice(colonIdx + 1);
+    map.set(threadTs, channelId);
+  }
+  return map;
+}
+
 // --- Registered group accessors ---
 
 export function getRegisteredGroup(
@@ -632,6 +781,142 @@ export function getAllRegisteredGroups(): Record<string, RegisteredGroup> {
     };
   }
   return result;
+}
+
+// --- User token accessors (OIDC per-user tokens) ---
+
+export interface UserTokenRow {
+  access_token: string;
+  refresh_token: string;
+  expires_at: number;
+  keycloak_sub: string | null;
+  email: string | null;
+  updated_at: string;
+}
+
+export function getUserToken(slackUserId: string): UserTokenRow | undefined {
+  return db
+    .prepare('SELECT * FROM user_tokens WHERE slack_user_id = ?')
+    .get(slackUserId) as UserTokenRow | undefined;
+}
+
+export function setUserToken(
+  slackUserId: string,
+  token: {
+    access_token: string;
+    refresh_token: string;
+    expires_at: number;
+    keycloak_sub?: string;
+    email?: string;
+  },
+): void {
+  const now = new Date().toISOString();
+  db.prepare(
+    `INSERT OR REPLACE INTO user_tokens
+      (slack_user_id, access_token, refresh_token, expires_at, keycloak_sub, email, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+  ).run(
+    slackUserId,
+    token.access_token,
+    token.refresh_token,
+    token.expires_at,
+    token.keycloak_sub ?? null,
+    token.email ?? null,
+    now,
+  );
+}
+
+export function deleteUserToken(slackUserId: string): void {
+  db.prepare('DELETE FROM user_tokens WHERE slack_user_id = ?').run(
+    slackUserId,
+  );
+}
+
+// --- Outbound message tracking ---
+
+export interface OutboundMessage {
+  id: number;
+  chat_jid: string;
+  thread_ts: string | null;
+  slack_ts: string | null;
+  content: string;
+  sent_at: string;
+  delivery_status: string;
+  error: string | null;
+}
+
+/**
+ * Record an outbound message sent to Slack.
+ * Call after every chat.postMessage — on success pass the returned ts as slackTs,
+ * on failure pass status='failed' and the error string.
+ */
+export function storeOutboundMessage(
+  chatJid: string,
+  threadTs: string | undefined,
+  slackTs: string | undefined,
+  content: string,
+  status: string,
+  error?: string,
+): void {
+  const now = new Date().toISOString();
+  db.prepare(
+    `INSERT INTO outbound_messages (chat_jid, thread_ts, slack_ts, content, sent_at, delivery_status, error)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+  ).run(
+    chatJid,
+    threadTs ?? null,
+    slackTs ?? null,
+    content,
+    now,
+    status,
+    error ?? null,
+  );
+}
+
+/**
+ * Returns true if the bot has sent at least one outbound message in the given thread.
+ * Optionally constrain to messages sent after sinceIso.
+ */
+export function hasOutboundInThread(
+  chatJid: string,
+  threadTs: string,
+  sinceIso?: string,
+): boolean {
+  if (sinceIso) {
+    const row = db
+      .prepare(
+        `SELECT 1 FROM outbound_messages
+         WHERE chat_jid = ? AND thread_ts = ? AND sent_at > ? AND delivery_status = 'sent'
+         LIMIT 1`,
+      )
+      .get(chatJid, threadTs, sinceIso);
+    return !!row;
+  }
+  const row = db
+    .prepare(
+      `SELECT 1 FROM outbound_messages
+       WHERE chat_jid = ? AND thread_ts = ? AND delivery_status = 'sent'
+       LIMIT 1`,
+    )
+    .get(chatJid, threadTs);
+  return !!row;
+}
+
+/**
+ * Returns the most recent outbound message sent to the given thread, or undefined if none.
+ */
+export function getLastOutboundInThread(
+  chatJid: string,
+  threadTs: string,
+): OutboundMessage | undefined {
+  return db
+    .prepare(
+      `SELECT * FROM outbound_messages
+       WHERE chat_jid = ? AND thread_ts = ?
+       ORDER BY sent_at DESC
+       LIMIT 1`,
+    )
+    .get(chatJid, threadTs) as OutboundMessage | undefined;
 }
 
 // --- JSON migration ---

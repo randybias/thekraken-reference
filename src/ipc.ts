@@ -4,14 +4,14 @@ import path from 'path';
 import { CronExpressionParser } from 'cron-parser';
 
 import { DATA_DIR, IPC_POLL_INTERVAL, TIMEZONE } from './config.js';
-import { AvailableGroup } from './container-runner.js';
+import { AvailableGroup } from './agent-manager.js';
 import { createTask, deleteTask, getTaskById, updateTask } from './db.js';
 import { isValidGroupFolder } from './group-folder.js';
 import { logger } from './logger.js';
 import { RegisteredGroup } from './types.js';
 
 export interface IpcDeps {
-  sendMessage: (jid: string, text: string) => Promise<void>;
+  sendMessage: (jid: string, text: string, threadTs?: string) => Promise<void>;
   registeredGroups: () => Record<string, RegisteredGroup>;
   registerGroup: (jid: string, group: RegisteredGroup) => void;
   syncGroups: (force: boolean) => Promise<void>;
@@ -27,6 +27,36 @@ export interface IpcDeps {
 
 let ipcWatcherRunning = false;
 
+const IPC_ERROR_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+
+function cleanupIpcErrors(errorsDir: string): void {
+  if (!fs.existsSync(errorsDir)) return;
+  const now = Date.now();
+  try {
+    const files = fs.readdirSync(errorsDir);
+    for (const file of files) {
+      const filePath = path.join(errorsDir, file);
+      try {
+        const stat = fs.statSync(filePath);
+        if (now - stat.mtimeMs > IPC_ERROR_TTL_MS) {
+          fs.unlinkSync(filePath);
+          logger.debug({ filePath }, 'Deleted stale IPC error file');
+        }
+      } catch (err) {
+        logger.warn(
+          { filePath, err },
+          'Error checking/deleting IPC error file',
+        );
+      }
+    }
+  } catch (err) {
+    logger.warn(
+      { errorsDir, err },
+      'Error reading IPC errors directory for cleanup',
+    );
+  }
+}
+
 export function startIpcWatcher(deps: IpcDeps): void {
   if (ipcWatcherRunning) {
     logger.debug('IPC watcher already running, skipping duplicate start');
@@ -37,7 +67,13 @@ export function startIpcWatcher(deps: IpcDeps): void {
   const ipcBaseDir = path.join(DATA_DIR, 'ipc');
   fs.mkdirSync(ipcBaseDir, { recursive: true });
 
+  let pollCycleCount = 0;
+
   const processIpcFiles = async () => {
+    pollCycleCount++;
+    if (pollCycleCount % 60 === 0) {
+      cleanupIpcErrors(path.join(ipcBaseDir, 'errors'));
+    }
     // Scan all group IPC directories (identity determined by directory)
     let groupFolders: string[];
     try {
@@ -81,7 +117,11 @@ export function startIpcWatcher(deps: IpcDeps): void {
                   isMain ||
                   (targetGroup && targetGroup.folder === sourceGroup)
                 ) {
-                  await deps.sendMessage(data.chatJid, data.text);
+                  await deps.sendMessage(
+                    data.chatJid,
+                    data.text,
+                    data.threadTs || undefined,
+                  );
                   logger.info(
                     { chatJid: data.chatJid, sourceGroup },
                     'IPC message sent',

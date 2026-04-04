@@ -1,0 +1,19 @@
+apiVersion: v2
+name: thekraken
+description: The Kraken — Tentacular Slack bot (experimental)
+type: application
+version: 0.8.0
+appVersion: "0.8.0"
+home: https://github.com/randybias/thekraken
+sources:
+  - https://github.com/randybias/thekraken
+maintainers:
+  - name: Randy Bias
+    url: https://github.com/randybias
+keywords:
+  - slack
+  - bot
+  - claude
+  - anthropic
+  - kubernetes
+  - tentacular

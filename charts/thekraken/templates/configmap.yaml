@@ -1,0 +1,23 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "thekraken.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "thekraken.labels" . | nindent 4 }}
+data:
+  TENTACULAR_MCP_URL: {{ .Values.mcp.url | quote }}
+  ANTHROPIC_MODEL: {{ .Values.config.anthropicModel | quote }}
+  ASSISTANT_NAME: {{ .Values.config.assistantName | quote }}
+  TZ: {{ .Values.config.timezone | quote }}
+  KRAKEN_DATA_DIR: "/app/data"
+  KRAKEN_AUDIT_DIR: "/app/data/audit"
+  OIDC_ISSUER: {{ .Values.oidc.issuer | quote }}
+  OIDC_CLIENT_ID: {{ .Values.oidc.clientId | quote }}
+  TNTC_REGISTRY: {{ .Values.config.registry | default "ghcr.io/randybias" | quote }}
+  SLACK_MODE: {{ .Values.slack.mode | quote }}
+  {{- if .Values.gitState.enabled }}
+  GIT_STATE_ENABLED: "true"
+  GIT_STATE_REPO_URL: {{ .Values.gitState.repoUrl | quote }}
+  GIT_STATE_BRANCH: {{ .Values.gitState.branch | default "main" | quote }}
+  {{- end }}
