@@ -1,0 +1,18 @@
+Copyright (c) 2026 Mirantis, Inc. All rights reserved.
+
+This license applies to all modifications, additions, and derivative works made
+to the original NanoClaw codebase (https://github.com/qwibitai/nanoclaw), which
+is separately licensed under the MIT License (see LICENSE). The fork point is
+commit 2f1d7fe (2026-03-24, NanoClaw v1.2.23).
+
+All such changes are proprietary and confidential. Unauthorized copying,
+distribution, modification, or use of these changes, in whole or in part, via
+any medium, is strictly prohibited without the prior written permission of
+Mirantis, Inc.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL
+MIRANTIS, INC. BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.

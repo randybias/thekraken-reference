@@ -6,7 +6,7 @@
 
 ## 2. Resource Scaling (Phase 2)
 
-- [x] 2.1 Bump resource limits to 4CPU/8Gi in charts/thekraken2/values.yaml
+- [x] 2.1 Bump resource limits to 4CPU/8Gi in charts/thekraken/values.yaml
 
 ## 3. Redeploy Resilience (Phase 2b)
 
@@ -18,10 +18,10 @@
 ## 4. Git-State Integration (Phase 3)
 
 - [x] 4.1 Add git package to Dockerfile
-- [x] 4.2 Add gitState section to charts/thekraken2/values.yaml
-- [x] 4.3 Add git-credentials volume/mount to charts/thekraken2/templates/deployment.yaml
-- [x] 4.4 Add GIT_STATE_* env vars to charts/thekraken2/templates/configmap.yaml
-- [x] 4.5 Add SSH egress rule to charts/thekraken2/templates/networkpolicy.yaml
+- [x] 4.2 Add gitState section to charts/thekraken/values.yaml
+- [x] 4.3 Add git-credentials volume/mount to charts/thekraken/templates/deployment.yaml
+- [x] 4.4 Add GIT_STATE_* env vars to charts/thekraken/templates/configmap.yaml
+- [x] 4.5 Add SSH egress rule to charts/thekraken/templates/networkpolicy.yaml
 - [x] 4.6 Add git clone/pull and tntc git_state config to scripts/entrypoint.sh
 
 ## 5. Verification

@@ -48,6 +48,8 @@ export interface SlackChannel {
       type: 'public' | 'private' | 'dm' | 'mpim';
     }>
   >;
+  /** Resolve a Slack user ID to their email address. */
+  resolveUserEmail(userId: string): Promise<string | undefined>;
 }
 
 function jidFromChannelId(channelId: string): string {
@@ -279,6 +281,15 @@ export function createSlackChannel(opts: SlackChannelOpts): SlackChannel {
               ? ('private' as const)
               : ('public' as const),
       }));
+    },
+
+    async resolveUserEmail(userId: string) {
+      try {
+        const info = await app.client.users.info({ user: userId });
+        return info.user?.profile?.email || undefined;
+      } catch {
+        return undefined;
+      }
     },
 
     async disconnect() {

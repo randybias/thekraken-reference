@@ -120,7 +120,7 @@
 - Existing egress rules unchanged
 
 ### AC-5.6: Lint
-- `helm lint charts/thekraken2/` passes with zero errors for both `slack.mode=http` and `slack.mode=socket`
+- `helm lint charts/thekraken/` passes with zero errors for both `slack.mode=http` and `slack.mode=socket`
 
 ---
 

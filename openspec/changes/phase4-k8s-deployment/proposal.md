@@ -1,11 +1,11 @@
 ## Why
 
-The Kraken v2 needs to run in the same Kubernetes cluster as tentacular-mcp. Without a Helm chart and deployment manifests, there is no repeatable way to deploy, configure, or upgrade it. The single-container architecture (no DinD sidecar) simplifies deployment significantly compared to v1.
+The Kraken needs to run in the same Kubernetes cluster as tentacular-mcp. Without a Helm chart and deployment manifests, there is no repeatable way to deploy, configure, or upgrade it. The single-container architecture (no DinD sidecar) simplifies deployment significantly compared to v1.
 
 ## What Changes
 
 - **New `Dockerfile`** (project root): Multi-stage build — `npm ci` + `npm run build` in builder stage, copy `dist/` and `node_modules/` to slim runtime image. No DinD, no agent-runner, no container skills.
-- **New `charts/thekraken2/`**: Helm chart with Deployment, Service, ConfigMap, Secret, PVC, NetworkPolicy, ServiceAccount.
+- **New `charts/thekraken/`**: Helm chart with Deployment, Service, ConfigMap, Secret, PVC, NetworkPolicy, ServiceAccount.
   - Single-container pod (no sidecar)
   - PVC for SQLite database persistence (`data/` directory)
   - ConfigMap for non-secret config (TENTACULAR_MCP_URL, ANTHROPIC_MODEL)
@@ -31,5 +31,5 @@ The Kraken v2 needs to run in the same Kubernetes cluster as tentacular-mcp. Wit
 - **Deployment**: Moves from DinD two-container pod to single-container pod. Helm chart is the canonical deployment method.
 - **Storage**: SQLite database persisted on PVC. Loss of PVC means loss of conversation history and group registrations (acceptable for eval phase).
 - **Networking**: NetworkPolicy restricts egress to three endpoints (Slack, Anthropic, tentacular-mcp). This is significantly tighter than v1 which needed Docker Hub access for image pulls.
-- **CI/CD**: New GitHub Actions workflow. Image tagged with git tag (lockstep with tentacular releases is NOT required — thekraken2 has independent versioning).
+- **CI/CD**: New GitHub Actions workflow. Image tagged with git tag (lockstep with tentacular releases is NOT required — thekraken has independent versioning).
 - **Security**: No privileged containers, no DinD, no host Docker socket. Runs as non-root (node user). ANTHROPIC_API_KEY stored in K8s Secret, not baked into image.

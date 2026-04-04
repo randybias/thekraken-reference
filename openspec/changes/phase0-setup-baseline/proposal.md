@@ -1,6 +1,6 @@
 ## Why
 
-The thekraken2 worktree is a fresh NanoClaw clone with no channels registered. Before any SDK pivot work can begin, the Slack channel must be ported from thekraken, dependencies installed, and .env configured so the bot can connect to Slack Socket Mode.
+The thekraken worktree is a fresh NanoClaw clone with no channels registered. Before any SDK pivot work can begin, the Slack channel must be ported from thekraken, dependencies installed, and .env configured so the bot can connect to Slack Socket Mode.
 
 ## What Changes
 

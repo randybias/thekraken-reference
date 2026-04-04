@@ -1,7 +1,7 @@
 {
-  "name": "thekraken2",
-  "version": "0.1.0",
-  "description": "Slack bot for Mirantis. In-process Claude Agent SDK, no DinD.",
+  "name": "thekraken",
+  "version": "0.8.0",
+  "description": "The Kraken — Tentacular Slack bot. In-process Claude Agent SDK.",
   "type": "module",
   "main": "dist/index.js",
   "scripts": {

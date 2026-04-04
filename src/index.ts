@@ -56,6 +56,7 @@ import {
   getValidTokenForUser,
   DeviceAuthResponse,
 } from './oidc.js';
+import { getUserToken } from './db.js';
 import { Channel, NewMessage, RegisteredGroup } from './types.js';
 import { logger } from './logger.js';
 
@@ -293,6 +294,8 @@ async function processGroupMessages(slotKey: string): Promise<boolean> {
   const slackUserId = triggerMsg?.sender;
 
   let userToken: string | undefined;
+  let userRefreshToken: string | undefined;
+  let userTokenExpiresAt: string | undefined;
   if (slackUserId && slackUserId !== 'unknown') {
     let token: string | null = null;
     try {
@@ -304,6 +307,14 @@ async function processGroupMessages(slotKey: string): Promise<boolean> {
     if (token !== null) {
       // Valid token — proceed (empty string means OIDC not configured)
       userToken = token || undefined;
+      // Retrieve full token row for refresh_token and expiry (tntc CLI needs these)
+      if (userToken) {
+        const tokenRow = getUserToken(slackUserId);
+        if (tokenRow) {
+          userRefreshToken = tokenRow.refresh_token;
+          userTokenExpiresAt = new Date(tokenRow.expires_at).toISOString();
+        }
+      }
     } else if (!pendingAuthUsers.has(slackUserId)) {
       // No valid token — initiate device auth flow
       pendingAuthUsers.add(slackUserId);
@@ -388,6 +399,39 @@ async function processGroupMessages(slotKey: string): Promise<boolean> {
   let hadError = false;
   let outputSentToUser = false;
 
+  // Resolve user context for the agent (email, channel name)
+  let userContext: string | undefined;
+  let userEmail: string | undefined;
+  if (slackUserId && slackUserId !== 'unknown') {
+    const parts: string[] = [];
+    parts.push(`Slack channel: #${group.name} (${chatJid})`);
+    parts.push(`Enclave name: ${group.name}`);
+    // Extract email from OIDC JWT access token (Keycloak includes email claim)
+    if (userToken) {
+      try {
+        const payload = JSON.parse(
+          Buffer.from(userToken.split('.')[1], 'base64url').toString(),
+        );
+        if (payload.email) {
+          userEmail = payload.email;
+          parts.push(`User email: ${userEmail}`);
+        }
+      } catch {
+        // Not a valid JWT — skip email extraction
+      }
+    }
+    // Fall back to Slack profile email if OIDC didn't provide one
+    if (!userEmail) {
+      const email = await channel.resolveUserEmail?.(slackUserId);
+      if (email) {
+        userEmail = email;
+        parts.push(`User email: ${userEmail}`);
+      }
+    }
+    parts.push(`User Slack ID: ${slackUserId}`);
+    userContext = parts.join('\n');
+  }
+
   const output = await runAgent(
     group,
     {
@@ -399,6 +443,10 @@ async function processGroupMessages(slotKey: string): Promise<boolean> {
       assistantName: ASSISTANT_NAME,
       threadTs: replyThreadTs,
       userToken,
+      userRefreshToken,
+      userTokenExpiresAt,
+      userEmail,
+      userContext,
     },
     (handle) => {
       queue.registerHandle(slotKey, handle, group.folder);
@@ -526,7 +574,7 @@ async function startMessageLoop(): Promise<void> {
   }
   messageLoopRunning = true;
 
-  logger.info(`thekraken2 running (trigger: @${ASSISTANT_NAME})`);
+  logger.info(`thekraken running (trigger: @${ASSISTANT_NAME})`);
 
   while (true) {
     try {
@@ -881,7 +929,7 @@ const isDirectRun =
 
 if (isDirectRun) {
   main().catch((err) => {
-    logger.error({ err }, 'Failed to start thekraken2');
+    logger.error({ err }, 'Failed to start thekraken');
     process.exit(1);
   });
 }

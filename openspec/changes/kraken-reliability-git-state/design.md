@@ -137,7 +137,7 @@ Called internally every 60 poll iterations. Not exported.
 
 Applied inside `createPreCompactHook` after archiving. Not a new export -- added to existing hook logic.
 
-### New: Helm values in `charts/thekraken2/values.yaml`
+### New: Helm values in `charts/thekraken/values.yaml`
 
 ```yaml
 gitState:

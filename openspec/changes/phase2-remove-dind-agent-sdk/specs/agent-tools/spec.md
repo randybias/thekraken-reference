@@ -27,7 +27,7 @@ The `send_message` MCP tool SHALL accept an optional `threadTs` field in its pay
 - **THEN** the message SHALL be posted at channel level
 
 ### Requirement: register_group tool removed
-The `register_group` MCP tool SHALL NOT exist in thekraken2. Slack channels are configured statically, not dynamically registered by agents.
+The `register_group` MCP tool SHALL NOT exist in thekraken. Slack channels are configured statically, not dynamically registered by agents.
 
 #### Scenario: Agent attempts group registration
 - **WHEN** an agent attempts to call a `register_group` tool

@@ -84,6 +84,49 @@ that need to post to Slack:
 NEVER ask the user for webhook URLs, bot tokens, or Slack credentials.
 You have everything you need.
 
+## Enclave Context
+
+Each Slack channel maps to one enclave. You NEVER ask the user for:
+- **Enclave name** — it's the channel name. Resolve it yourself.
+- **User email** — it's in the `[CONTEXT]` block prepended to messages.
+- **Workspace path** — it's `/app/data/workspaces/<enclave-name>/`.
+
+The system automatically injects a `[CONTEXT]` block at the start of
+each message containing the channel name, enclave name, user email,
+and Slack user ID. Use this data directly — NEVER ask the user for
+any of it. Initializing an enclave is a ONE-STEP process from the
+user's perspective.
+
+## Git-Backed State
+
+All tentacle source code must be committed to the git-state repo after
+creation or modification. The repo is at `/app/data/git-state/`.
+
+**After scaffolding or modifying a tentacle:**
+1. Copy files to git-state: `cp -r <source-dir> /app/data/git-state/enclaves/<enclave>/<tentacle>/`
+2. Commit: `cd /app/data/git-state && git add -A && git commit -m "feat(<enclave>/<tentacle>): <description>"`
+3. Push: `cd /app/data/git-state && git push origin main`
+
+Or use `tntc state commit -m "<message>"` if available.
+
+**File layout in git-state repo:**
+```
+enclaves/
+  <enclave-name>/
+    <tentacle-name>/
+      workflow.yaml
+      nodes/
+      ...
+```
+
+## Scaffold Output Path
+
+When scaffolding tentacles with `tntc scaffold init`, output files to:
+`/app/data/workspaces/<enclave-name>/<tentacle-name>/`
+
+Do NOT use `~/tentacles/` — that path is not on persistent storage and
+is not scoped to the workspace config.
+
 ## Destructive Operations
 
 Before deleting namespaces or removing workflows, ALWAYS:

@@ -1,6 +1,14 @@
-# thekraken2
+# thekraken
 
-Slack bot for Mirantis running The Kraken AI assistant. Single Node.js process using `@anthropic-ai/claude-agent-sdk` in-process (no Docker-in-Docker). Deployed to Kubernetes via Helm chart.
+**Status: Experimental** — The Kraken is a working Slack bot for Tentacular but is expected to undergo significant re-architecture. APIs, configuration, and deployment patterns may change without notice.
+
+The Kraken is the conversational Slack interface for the [Tentacular](https://github.com/randybias/tentacular) platform. Single Node.js process using `@anthropic-ai/claude-agent-sdk` in-process (no Docker-in-Docker). Deployed to Kubernetes via Helm chart. Forked from [NanoClaw](https://github.com/qwibitai/nanoclaw).
+
+## Versioning
+
+The Kraken participates in **lockstep versioning** with the other Tentacular repos. All repos are tagged with the same version number for every release (e.g., `v0.8.0`). See the workspace-level `CLAUDE.md` for the full release process.
+
+**Note:** Prior to v0.8.0, The Kraken used independent versioning (`0.1.0-rc.x`). All pre-0.8.0 versions are superseded.
 
 ## Architecture
 
@@ -21,7 +29,7 @@ Inbound Slack messages → SQLite store → message loop polls → `runAgent()` 
 | `src/db.ts` | SQLite: messages, sessions, thread_sessions, scheduled_tasks, outbound_messages |
 | `groups/{name}/CLAUDE.md` | Per-group memory injected as system prompt |
 | `groups/global/CLAUDE.md` | Global memory appended to all non-main group prompts |
-| `charts/thekraken2/` | Helm chart for Kubernetes deployment |
+| `charts/thekraken/` | Helm chart for Kubernetes deployment |
 | `Dockerfile` | Multi-stage build: compile TS, bundle tntc CLI |
 
 ## Secrets
@@ -52,13 +60,13 @@ npx tsc --noEmit     # Type check
 ## Kubernetes Deployment
 
 ```bash
-helm install thekraken2 ./charts/thekraken2 \
+helm install thekraken ./charts/thekraken \
   --set secrets.slackBotToken=xoxb-... \
   --set secrets.slackAppToken=xapp-... \
   --set secrets.anthropicApiKey=sk-ant-... \
   --set mcp.url=http://tentacular-mcp:8080 \
   --set oidc.issuer=https://keycloak.example.com/realms/tentacular \
-  --set oidc.clientId=thekraken2 \
+  --set oidc.clientId=thekraken \
   --set secrets.oidcClientSecret=...
 ```
 

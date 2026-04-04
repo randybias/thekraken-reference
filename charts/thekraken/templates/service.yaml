@@ -2,10 +2,10 @@
 apiVersion: v1
 kind: Service
 metadata:
-  name: {{ include "thekraken2.fullname" . }}
+  name: {{ include "thekraken.fullname" . }}
   namespace: {{ .Release.Namespace }}
   labels:
-    {{- include "thekraken2.labels" . | nindent 4 }}
+    {{- include "thekraken.labels" . | nindent 4 }}
 spec:
   type: ClusterIP
   ports:
@@ -14,5 +14,5 @@ spec:
       name: http
       protocol: TCP
   selector:
-    {{- include "thekraken2.selectorLabels" . | nindent 4 }}
+    {{- include "thekraken.selectorLabels" . | nindent 4 }}
 {{- end }}

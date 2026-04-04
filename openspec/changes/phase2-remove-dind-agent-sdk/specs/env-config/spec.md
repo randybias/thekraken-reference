@@ -1,6 +1,6 @@
 ## MODIFIED Requirements
 
-### Requirement: Environment configuration for The Kraken v2
+### Requirement: Environment configuration for The Kraken
 The config module SHALL export environment configuration for the Agent SDK and tentacular-mcp connection. Container-related configuration (CONTAINER_IMAGE, CONTAINER_TIMEOUT, CONTAINER_MAX_OUTPUT_SIZE, ONECLI_URL, MAX_CONCURRENT_CONTAINERS, DOCKER_HOST) SHALL be removed. The following new variables SHALL be supported:
 
 - `ANTHROPIC_API_KEY` (required): API key for Claude Agent SDK

@@ -91,6 +91,8 @@ export interface Channel {
   setTyping?(jid: string, isTyping: boolean): Promise<void>;
   // Optional: sync group/chat names from the platform.
   syncGroups?(force: boolean): Promise<void>;
+  // Optional: resolve a user's email from their platform ID.
+  resolveUserEmail?(userId: string): Promise<string | undefined>;
 }
 
 // Callback type that channels use to deliver inbound messages

@@ -67,10 +67,10 @@ https://kraken.eastus-dev1.ospo-dev.miralabs.dev/slack/events
 <!-- Screenshot: Event Subscriptions page with Enable Events toggled ON, Request URL field filled in, showing the green "Verified" checkmark -->
 
 If verification fails:
-- Confirm the pod is running: `kubectl get pods -l app.kubernetes.io/name=thekraken2`
+- Confirm the pod is running: `kubectl get pods -l app.kubernetes.io/name=thekraken`
 - Confirm the Ingress is routing: `curl -v https://kraken.eastus-dev1.ospo-dev.miralabs.dev/slack/events` (expect a 200 or Bolt's default response, not a connection error)
 - Confirm TLS is valid: `curl -I https://kraken.eastus-dev1.ospo-dev.miralabs.dev/healthz` (no certificate errors)
-- Check pod logs for the challenge request: `kubectl logs -l app.kubernetes.io/name=thekraken2 --tail=50`
+- Check pod logs for the challenge request: `kubectl logs -l app.kubernetes.io/name=thekraken --tail=50`
 
 ---
 
@@ -122,7 +122,7 @@ After saving, confirm:
 4. Check pod logs to confirm the event was received over HTTP (not Socket Mode):
 
 ```bash
-kubectl logs -l app.kubernetes.io/name=thekraken2 --tail=20
+kubectl logs -l app.kubernetes.io/name=thekraken --tail=20
 ```
 
 You should see event processing log lines without any Socket Mode connection messages.
@@ -137,10 +137,10 @@ The Ingress or TLS is not ready. Verify:
 
 ```bash
 # Check Ingress exists and has an address
-kubectl get ingress -l app.kubernetes.io/name=thekraken2
+kubectl get ingress -l app.kubernetes.io/name=thekraken
 
 # Check TLS certificate is issued
-kubectl get certificate -l app.kubernetes.io/name=thekraken2
+kubectl get certificate -l app.kubernetes.io/name=thekraken
 
 # Test the endpoint directly
 curl -v https://kraken.eastus-dev1.ospo-dev.miralabs.dev/healthz
@@ -153,7 +153,7 @@ curl -v https://kraken.eastus-dev1.ospo-dev.miralabs.dev/healthz
 - Check that `SLACK_MODE` is set to `http` in the pod's environment:
 
 ```bash
-kubectl exec deploy/thekraken2 -- printenv SLACK_MODE
+kubectl exec deploy/thekraken -- printenv SLACK_MODE
 ```
 
 ### Events arrive but bot does not respond

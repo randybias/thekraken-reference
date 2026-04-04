@@ -4,5 +4,5 @@ kind: Namespace
 metadata:
   name: {{ .Values.namespace.name }}
   labels:
-    {{- include "thekraken2.labels" . | nindent 4 }}
+    {{- include "thekraken.labels" . | nindent 4 }}
 {{- end }}

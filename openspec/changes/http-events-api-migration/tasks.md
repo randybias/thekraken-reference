@@ -43,7 +43,7 @@
 - [ ] 5.5 Update `templates/configmap.yaml`: add `SLACK_MODE: {{ .Values.slack.mode }}`
 - [ ] 5.6 Update `templates/networkpolicy.yaml`: add ingress rule allowing namespace `traefik` (selector: `kubernetes.io/metadata.name: traefik`) -> port 3000 when `slack.mode == "http"`. Use `ingressClassName: traefik` (confirmed on eastus1)
 - [x] 5.7 ~~Verify signing secret at `~/dev-secrets/thekraken-slack.env`~~ — CONFIRMED: 32-char hex SLACK_SIGNING_SECRET present
-- [ ] 5.8 Run `helm lint charts/thekraken2/` — zero errors for both `slack.mode=http` and `slack.mode=socket`
+- [ ] 5.8 Run `helm lint charts/thekraken/` — zero errors for both `slack.mode=http` and `slack.mode=socket`
 
 ## Phase 6: Slack App Configuration (Manual — Document Only)
 

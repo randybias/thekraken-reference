@@ -1,6 +1,6 @@
 ## Context
 
-The Kraken v2 is a single Node.js process connecting to Slack via Socket Mode (WebSocket) with an API polling fallback. Socket Mode suffers from silent zombie connections. The bot has no outbound message tracking, so restarts cause double-responses. The eastus1 cluster has Traefik ingress and cert-manager with `letsencrypt-prod` ClusterIssuer.
+The Kraken is a single Node.js process connecting to Slack via Socket Mode (WebSocket) with an API polling fallback. Socket Mode suffers from silent zombie connections. The bot has no outbound message tracking, so restarts cause double-responses. The eastus1 cluster has Traefik ingress and cert-manager with `letsencrypt-prod` ClusterIssuer.
 
 ## Goals / Non-Goals
 

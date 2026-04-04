@@ -2,10 +2,10 @@
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
-  name: {{ include "thekraken2.fullname" . }}
+  name: {{ include "thekraken.fullname" . }}
   namespace: {{ .Release.Namespace }}
   labels:
-    {{- include "thekraken2.labels" . | nindent 4 }}
+    {{- include "thekraken.labels" . | nindent 4 }}
   annotations:
     cert-manager.io/cluster-issuer: {{ .Values.ingress.clusterIssuer | quote }}
 spec:
@@ -13,7 +13,7 @@ spec:
   tls:
     - hosts:
         - {{ .Values.ingress.host | quote }}
-      secretName: {{ include "thekraken2.fullname" . }}-tls
+      secretName: {{ include "thekraken.fullname" . }}-tls
   rules:
     - host: {{ .Values.ingress.host | quote }}
       http:
@@ -22,7 +22,7 @@ spec:
             pathType: Exact
             backend:
               service:
-                name: {{ include "thekraken2.fullname" . }}
+                name: {{ include "thekraken.fullname" . }}
                 port:
                   number: 3000
 {{- end }}

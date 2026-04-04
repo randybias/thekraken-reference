@@ -14,19 +14,19 @@
 
 ## 3. Helm chart
 
-- [ ] 3.1 Create `charts/thekraken2/Chart.yaml` with metadata
-- [ ] 3.2 Create `charts/thekraken2/values.yaml` with configurable image, resources, PVC size, MCP URL
+- [ ] 3.1 Create `charts/thekraken/Chart.yaml` with metadata
+- [ ] 3.2 Create `charts/thekraken/values.yaml` with configurable image, resources, PVC size, MCP URL
 - [ ] 3.3 Create Deployment template: single container, Recreate strategy, env from Secret+ConfigMap, single PVC with subPath mounts (data/, groups/, store/), liveness/readiness probes on `/healthz`, passes restricted pod security standard
 - [ ] 3.4 Create PVC template: single 1Gi ReadWriteOnce PVC
 - [ ] 3.5 Create Secret template: SLACK_BOT_TOKEN, SLACK_APP_TOKEN, ANTHROPIC_API_KEY, TENTACULAR_MCP_TOKEN
 - [ ] 3.6 Create ConfigMap template: TENTACULAR_MCP_URL, ANTHROPIC_MODEL, non-secret config
 - [ ] 3.7 Create NetworkPolicy template: deny-all egress + explicit ingress deny, allow Slack/Anthropic/tentacular-mcp/kube-dns
 - [ ] 3.8 Create ServiceAccount template with configmap access (no pod access — stripped vs v1)
-- [ ] 3.9 Run `helm lint charts/thekraken2/` — zero errors
+- [ ] 3.9 Run `helm lint charts/thekraken/` — zero errors
 
 ## 4. CI/CD
 
-- [ ] 4.1 Create `.github/workflows/docker-build.yml`: trigger on `v*` tags, build and push to `ghcr.io/randybias/thekraken2`
+- [ ] 4.1 Create `.github/workflows/docker-build.yml`: trigger on `v*` tags, build and push to `ghcr.io/randybias/thekraken`
 - [ ] 4.2 Tag image with both git tag and `latest`
 
 ## 5. Cleanup

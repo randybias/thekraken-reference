@@ -31,7 +31,7 @@ The Apr 3-4 E2E testing session revealed a P0 message-loss bug (cursor advances 
 - **src/ipc.ts**: New periodic cleanup function for error files
 - **src/agent-manager.ts**: Archive retention logic added to PreCompact hook
 - **Dockerfile**: git package added to image
-- **charts/thekraken2/values.yaml**: Resource limits bumped, gitState section added
-- **charts/thekraken2/templates/**: deployment.yaml, configmap.yaml, networkpolicy.yaml updated for git-state
+- **charts/thekraken/values.yaml**: Resource limits bumped, gitState section added
+- **charts/thekraken/templates/**: deployment.yaml, configmap.yaml, networkpolicy.yaml updated for git-state
 - **scripts/entrypoint.sh**: Allowlist migration, git clone/pull, tntc git_state config
 - **Cross-repo dependency**: Phase 3 deploy gate requires CLI changes from tentacular repo (git_state config field in config.go). Coordinated via agent-relay with e2e_tester_manager instance.

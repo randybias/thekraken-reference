@@ -1,6 +1,6 @@
 ## Context
 
-After Phases 0-3, The Kraken v2 is a single Node.js process that connects to Slack via Socket Mode and runs Claude agents in-process via the Agent SDK. It needs to run in the same Kubernetes cluster as tentacular-mcp. The v1 Kraken used a two-container pod (app + DinD sidecar). v2 is a single container.
+After Phases 0-3, The Kraken is a single Node.js process that connects to Slack via Socket Mode and runs Claude agents in-process via the Agent SDK. It needs to run in the same Kubernetes cluster as tentacular-mcp. The v1 Kraken used a two-container pod (app + DinD sidecar). v2 is a single container.
 
 ## Goals / Non-Goals
 
@@ -29,7 +29,7 @@ After Phases 0-3, The Kraken v2 is a single Node.js process that connects to Sla
 
 ### 2. Helm chart structure
 
-**Choice:** Standard Helm chart at `charts/thekraken2/` with values.yaml for all configurable parameters.
+**Choice:** Standard Helm chart at `charts/thekraken/` with values.yaml for all configurable parameters.
 
 **Rationale:** Consistent with tentacular-mcp's chart structure. Helm is the standard deployment tool for the Tentacular platform.
 

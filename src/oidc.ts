@@ -1,5 +1,5 @@
 /**
- * Per-user OIDC device authorization flow for thekraken2.
+ * Per-user OIDC device authorization flow for thekraken.
  * Replaces static bearer token with per-Slack-user OIDC tokens from Keycloak.
  *
  * Endpoint URLs are derived directly from OIDC_ISSUER (Keycloak convention):

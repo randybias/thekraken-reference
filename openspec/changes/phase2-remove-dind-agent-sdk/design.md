@@ -2,7 +2,7 @@
 
 The Kraken v1 (thekraken) runs Claude agents inside Docker containers spawned by a DinD sidecar. The orchestrator (`index.ts`) sends prompts via stdin to `container-runner.ts`, which spawns `docker run` with volume mounts, IPC directories, and OneCLI credential injection. The container runs an `agent-runner` TypeScript process that invokes Claude Code CLI. Output is parsed from stdout via sentinel markers.
 
-This architecture served NanoClaw's multi-channel personal assistant use case (isolated filesystem per group, custom skills per container). The Kraken v2 has different requirements: it is a Slack-only bot for Tentacular, where agents need MCP tool access (not filesystem access) and conversations are ephemeral (not persistent workspaces).
+This architecture served NanoClaw's multi-channel personal assistant use case (isolated filesystem per group, custom skills per container). The Kraken has different requirements: it is a Slack-only bot for Tentacular, where agents need MCP tool access (not filesystem access) and conversations are ephemeral (not persistent workspaces).
 
 The Claude Agent SDK (`@anthropic-ai/claude-agent-sdk`) provides `query()` — a programmatic interface to Claude that accepts system prompts, tools, and MCP server configs, returning streaming results. This replaces the entire container pipeline with a single function call.
 
@@ -84,7 +84,7 @@ The Claude Agent SDK (`@anthropic-ai/claude-agent-sdk`) provides `query()` — a
 8. Verify `npm run build` compiles
 9. Test locally with Slack workspace
 
-**Rollback:** This is a one-way migration on a fresh repo (thekraken2). No rollback needed — thekraken v1 remains operational independently.
+**Rollback:** This is a one-way migration on a fresh repo (thekraken). No rollback needed — thekraken v1 remains operational independently.
 
 ## Open Questions
 

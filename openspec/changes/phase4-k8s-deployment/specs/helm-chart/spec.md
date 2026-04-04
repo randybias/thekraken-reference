@@ -1,10 +1,10 @@
 ## ADDED Requirements
 
 ### Requirement: Helm chart deploys single-container pod
-The Helm chart SHALL create a Deployment with a single container running the thekraken2 image. The Deployment SHALL have 1 replica, resource limits, **Recreate** update strategy (SQLite does not support concurrent writers), and liveness/readiness probes pointing at `/healthz`. The pod SHALL pass the `restricted` pod security standard.
+The Helm chart SHALL create a Deployment with a single container running the thekraken image. The Deployment SHALL have 1 replica, resource limits, **Recreate** update strategy (SQLite does not support concurrent writers), and liveness/readiness probes pointing at `/healthz`. The pod SHALL pass the `restricted` pod security standard.
 
 #### Scenario: Helm install creates working deployment
-- **WHEN** `helm install thekraken2 charts/thekraken2/ --set secrets.slackBotToken=X --set secrets.slackAppToken=X --set secrets.anthropicApiKey=X`
+- **WHEN** `helm install thekraken charts/thekraken/ --set secrets.slackBotToken=X --set secrets.slackAppToken=X --set secrets.anthropicApiKey=X`
 - **THEN** a Deployment, PVC, ConfigMap, Secret, NetworkPolicy, and ServiceAccount SHALL be created
 
 #### Scenario: Pod starts and connects to Slack

@@ -24,7 +24,7 @@ Before beginning the rollout, confirm every item:
 Deploy the Phase 1+2 code changes with Socket Mode still active. This validates the SQLite schema migration and outbound message recording without changing the transport.
 
 ```bash
-helm upgrade thekraken2 ./charts/thekraken2 \
+helm upgrade thekraken ./charts/thekraken \
   --set slack.mode=socket \
   --reuse-values
 ```
@@ -33,10 +33,10 @@ helm upgrade thekraken2 ./charts/thekraken2 \
 
 ```bash
 # Pod is running
-kubectl get pods -l app.kubernetes.io/name=thekraken2
+kubectl get pods -l app.kubernetes.io/name=thekraken
 
 # Send a test message in Slack, then check the database for outbound records
-kubectl exec deploy/thekraken2 -- sqlite3 /app/data/messages.db \
+kubectl exec deploy/thekraken -- sqlite3 /app/data/messages.db \
   "SELECT id, chat_jid, delivery_status, sent_at FROM outbound_messages ORDER BY id DESC LIMIT 5;"
 ```
 
@@ -51,7 +51,7 @@ Do not proceed to Stage 2 until outbound tracking is confirmed working.
 Switch the transport to HTTP. This creates the Service and Ingress, and starts Bolt's HTTP server instead of the Socket Mode WebSocket.
 
 ```bash
-helm upgrade thekraken2 ./charts/thekraken2 \
+helm upgrade thekraken ./charts/thekraken \
   --set slack.mode=http \
   --set secrets.slackSigningSecret="<signing-secret>" \
   --reuse-values
@@ -61,10 +61,10 @@ helm upgrade thekraken2 ./charts/thekraken2 \
 
 ```bash
 # Ingress is created and has an address
-kubectl get ingress -l app.kubernetes.io/name=thekraken2
+kubectl get ingress -l app.kubernetes.io/name=thekraken
 
 # TLS certificate is issued (may take 30-60 seconds on first deploy)
-kubectl get certificate -l app.kubernetes.io/name=thekraken2
+kubectl get certificate -l app.kubernetes.io/name=thekraken
 # STATUS should be "True"
 
 # Health endpoint responds
@@ -79,7 +79,7 @@ curl -sI https://kraken.eastus-dev1.ospo-dev.miralabs.dev/healthz | head -5
 
 ```bash
 # Pod logs should show HTTP server started, no Socket Mode connection
-kubectl logs -l app.kubernetes.io/name=thekraken2 --tail=30
+kubectl logs -l app.kubernetes.io/name=thekraken --tail=30
 ```
 
 Do not proceed to Stage 3 until the health endpoint returns 200 with a valid TLS certificate.
@@ -111,7 +111,7 @@ Run through each scenario to confirm the migration is complete:
 | `@The Kraken` in #tentacular-agensys | Bot responds in thread |
 | Reply in an active thread (no mention) | Bot responds (thread context) |
 | Message without mention in a channel | Bot ignores it |
-| Kill the pod (`kubectl delete pod -l app.kubernetes.io/name=thekraken2`) | Pod restarts, does NOT double-respond to previously answered messages |
+| Kill the pod (`kubectl delete pod -l app.kubernetes.io/name=thekraken`) | Pod restarts, does NOT double-respond to previously answered messages |
 | `curl https://kraken.eastus-dev1.ospo-dev.miralabs.dev/healthz` | Returns 200 with event recency data |
 | Check outbound tracking | `outbound_messages` table has rows for each bot reply |
 
@@ -125,7 +125,7 @@ After confirming everything works:
 
 ```bash
 # Update Helm values to omit slackAppToken, or set it empty
-helm upgrade thekraken2 ./charts/thekraken2 \
+helm upgrade thekraken ./charts/thekraken \
   --set secrets.slackAppToken="" \
   --reuse-values
 ```
@@ -141,7 +141,7 @@ If the Events API deployment has issues, roll back to Socket Mode.
 ### Quick Rollback (< 2 minutes)
 
 ```bash
-helm upgrade thekraken2 ./charts/thekraken2 \
+helm upgrade thekraken ./charts/thekraken \
   --set slack.mode=socket \
   --set secrets.slackAppToken="<app-token>" \
   --reuse-values
@@ -153,7 +153,7 @@ This switches the bot back to Socket Mode. The Ingress and Service remain in the
 
 ```bash
 # Pod is running with Socket Mode
-kubectl logs -l app.kubernetes.io/name=thekraken2 --tail=20
+kubectl logs -l app.kubernetes.io/name=thekraken --tail=20
 # Should see Socket Mode connection established
 
 # Send a test message in Slack
@@ -165,7 +165,7 @@ kubectl logs -l app.kubernetes.io/name=thekraken2 --tail=20
 If you want to fully remove the HTTP mode resources:
 
 ```bash
-helm upgrade thekraken2 ./charts/thekraken2 \
+helm upgrade thekraken ./charts/thekraken \
   --set slack.mode=socket \
   --set ingress.enabled=false \
   --set secrets.slackAppToken="<app-token>" \
@@ -197,7 +197,7 @@ Key fields:
 **Pod logs:**
 
 ```bash
-kubectl logs -f -l app.kubernetes.io/name=thekraken2
+kubectl logs -f -l app.kubernetes.io/name=thekraken
 ```
 
 Watch for:
@@ -213,7 +213,7 @@ Slack retries failed event deliveries 3 times with exponential backoff. If you s
 
 ```bash
 # Check for failed deliveries
-kubectl exec deploy/thekraken2 -- sqlite3 /app/data/messages.db \
+kubectl exec deploy/thekraken -- sqlite3 /app/data/messages.db \
   "SELECT COUNT(*) FROM outbound_messages WHERE delivery_status='failed' AND sent_at > datetime('now', '-1 hour');"
 ```
 

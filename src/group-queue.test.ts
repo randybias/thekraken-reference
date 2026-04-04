@@ -5,7 +5,7 @@ import type { AgentHandle } from './agent-manager.js';
 
 // Mock config to control concurrency limit
 vi.mock('./config.js', () => ({
-  DATA_DIR: '/tmp/thekraken2-test-data',
+  DATA_DIR: '/tmp/thekraken-test-data',
   MAX_CONCURRENT_AGENTS: 2,
 }));
 

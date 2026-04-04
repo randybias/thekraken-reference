@@ -1,32 +1,32 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ include "thekraken2.fullname" . }}
+  name: {{ include "thekraken.fullname" . }}
   namespace: {{ .Release.Namespace }}
   labels:
-    {{- include "thekraken2.labels" . | nindent 4 }}
+    {{- include "thekraken.labels" . | nindent 4 }}
 spec:
   replicas: {{ .Values.replicaCount }}
   strategy:
     type: Recreate
   selector:
     matchLabels:
-      {{- include "thekraken2.selectorLabels" . | nindent 6 }}
+      {{- include "thekraken.selectorLabels" . | nindent 6 }}
   template:
     metadata:
       labels:
-        {{- include "thekraken2.labels" . | nindent 8 }}
+        {{- include "thekraken.labels" . | nindent 8 }}
     spec:
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-      serviceAccountName: {{ include "thekraken2.serviceAccountName" . }}
+      serviceAccountName: {{ include "thekraken.serviceAccountName" . }}
       securityContext:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
       containers:
         - name: {{ .Chart.Name }}
-          image: {{ include "thekraken2.image" . }}
+          image: {{ include "thekraken.image" . }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           ports:
             - name: http
@@ -34,9 +34,9 @@ spec:
               protocol: TCP
           envFrom:
             - secretRef:
-                name: {{ include "thekraken2.secretName" . }}
+                name: {{ include "thekraken.secretName" . }}
             - configMapRef:
-                name: {{ include "thekraken2.fullname" . }}
+                name: {{ include "thekraken.fullname" . }}
           securityContext:
             {{- toYaml .Values.securityContext | nindent 12 }}
           livenessProbe:
@@ -64,7 +64,7 @@ spec:
         - name: data
           {{- if .Values.persistence.enabled }}
           persistentVolumeClaim:
-            claimName: {{ include "thekraken2.fullname" . }}-data
+            claimName: {{ include "thekraken.fullname" . }}-data
           {{- else }}
           emptyDir: {}
           {{- end }}

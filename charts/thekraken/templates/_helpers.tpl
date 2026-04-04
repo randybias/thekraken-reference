@@ -1,14 +1,14 @@
 {{/*
 Expand the name of the chart.
 */}}
-{{- define "thekraken2.name" -}}
+{{- define "thekraken.name" -}}
 {{- default .Chart.Name .Values.nameOverride | trunc 63 | trimSuffix "-" }}
 {{- end }}
 
 {{/*
 Create a default fully qualified app name.
 */}}
-{{- define "thekraken2.fullname" -}}
+{{- define "thekraken.fullname" -}}
 {{- if .Values.fullnameOverride }}
 {{- .Values.fullnameOverride | trunc 63 | trimSuffix "-" }}
 {{- else }}
@@ -24,16 +24,16 @@ Create a default fully qualified app name.
 {{/*
 Create chart label.
 */}}
-{{- define "thekraken2.chart" -}}
+{{- define "thekraken.chart" -}}
 {{- printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" | trunc 63 | trimSuffix "-" }}
 {{- end }}
 
 {{/*
 Common labels.
 */}}
-{{- define "thekraken2.labels" -}}
-helm.sh/chart: {{ include "thekraken2.chart" . }}
-{{ include "thekraken2.selectorLabels" . }}
+{{- define "thekraken.labels" -}}
+helm.sh/chart: {{ include "thekraken.chart" . }}
+{{ include "thekraken.selectorLabels" . }}
 {{- if .Chart.AppVersion }}
 app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
 {{- end }}
@@ -43,17 +43,17 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{/*
 Selector labels.
 */}}
-{{- define "thekraken2.selectorLabels" -}}
-app.kubernetes.io/name: {{ include "thekraken2.name" . }}
+{{- define "thekraken.selectorLabels" -}}
+app.kubernetes.io/name: {{ include "thekraken.name" . }}
 app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end }}
 
 {{/*
 ServiceAccount name.
 */}}
-{{- define "thekraken2.serviceAccountName" -}}
+{{- define "thekraken.serviceAccountName" -}}
 {{- if .Values.serviceAccount.create }}
-{{- default (include "thekraken2.fullname" .) .Values.serviceAccount.name }}
+{{- default (include "thekraken.fullname" .) .Values.serviceAccount.name }}
 {{- else }}
 {{- default "default" .Values.serviceAccount.name }}
 {{- end }}
@@ -62,18 +62,18 @@ ServiceAccount name.
 {{/*
 Secret name — use existing secret if provided, otherwise the release secret.
 */}}
-{{- define "thekraken2.secretName" -}}
+{{- define "thekraken.secretName" -}}
 {{- if .Values.secrets.existingSecret }}
 {{- .Values.secrets.existingSecret }}
 {{- else }}
-{{- include "thekraken2.fullname" . }}
+{{- include "thekraken.fullname" . }}
 {{- end }}
 {{- end }}
 
 {{/*
 Image reference.
 */}}
-{{- define "thekraken2.image" -}}
+{{- define "thekraken.image" -}}
 {{- $tag := .Values.image.tag | default .Chart.AppVersion }}
 {{- printf "%s:%s" .Values.image.repository $tag }}
 {{- end }}

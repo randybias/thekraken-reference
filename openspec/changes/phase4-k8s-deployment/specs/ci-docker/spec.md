@@ -5,7 +5,7 @@ A GitHub Actions workflow SHALL build the Docker image and push it to GHCR when 
 
 #### Scenario: Tag push triggers build
 - **WHEN** a tag matching `v*` is pushed to the repository
-- **THEN** the workflow SHALL build the Docker image and push `ghcr.io/randybias/thekraken2:<tag>` and `ghcr.io/randybias/thekraken2:latest`
+- **THEN** the workflow SHALL build the Docker image and push `ghcr.io/randybias/thekraken:<tag>` and `ghcr.io/randybias/thekraken:latest`
 
 #### Scenario: Non-tag push does not trigger
 - **WHEN** a commit is pushed to any branch without a tag

@@ -1,5 +1,5 @@
 /**
- * In-process agent manager for thekraken2.
+ * In-process agent manager for thekraken.
  * Replaces container-runner.ts: no Docker, no IPC files.
  * Uses @anthropic-ai/claude-agent-sdk query() directly in-process.
  */
@@ -34,6 +34,14 @@ export interface AgentInput {
   threadTs?: string;
   /** Per-user OIDC access token. When present, used as the Bearer token for tentacular-mcp. */
   userToken?: string;
+  /** Per-user OIDC refresh token. Passed to tntc CLI via token cache file. */
+  userRefreshToken?: string;
+  /** Token expiry as ISO timestamp. Used for tntc token cache file. */
+  userTokenExpiresAt?: string;
+  /** User email from OIDC JWT. Used for tntc token cache file. */
+  userEmail?: string;
+  /** Pre-resolved context about the requesting user and channel. */
+  userContext?: string;
 }
 
 export interface AgentOutput {
@@ -297,6 +305,9 @@ export async function runAgent(
   if (input.isScheduledTask) {
     prompt = `[SCHEDULED TASK - The following message was sent automatically and is not coming directly from the user or group.]\n\n${prompt}`;
   }
+  if (input.userContext) {
+    prompt = `[CONTEXT]\n${input.userContext}\n[/CONTEXT]\n\n${prompt}`;
+  }
   stream.push(prompt);
 
   // Expose handle before query starts so caller can wire up follow-up messages
@@ -342,6 +353,20 @@ export async function runAgent(
     };
   }
 
+  // Write tntc token cache so CLI can authenticate as the user.
+  // This enables tntc deploy/scaffold commands without device auth flow.
+  if (input.userToken) {
+    const tokensDir = path.join(process.env.HOME || '/home/node', '.tentacular', 'tokens');
+    fs.mkdirSync(tokensDir, { recursive: true });
+    const tokenCache = {
+      access_token: input.userToken,
+      refresh_token: input.userRefreshToken || '',
+      expires_at: input.userTokenExpiresAt || new Date(Date.now() + 3600_000).toISOString(),
+      email: input.userEmail || '',
+    };
+    fs.writeFileSync(path.join(tokensDir, 'default.json'), JSON.stringify(tokenCache), { mode: 0o600 });
+  }
+
   try {
     for await (const message of query({
       prompt: stream,
@@ -383,6 +408,14 @@ export async function runAgent(
           NODE_PATH: process.env.NODE_PATH,
           ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY,
           TZ: process.env.TZ,
+          // Transitive trust: pass user's OIDC tokens so tntc CLI
+          // can authenticate as the user without device auth flow.
+          ...(input.userToken
+            ? { TNTC_ACCESS_TOKEN: input.userToken }
+            : {}),
+          ...(input.userRefreshToken
+            ? { TNTC_REFRESH_TOKEN: input.userRefreshToken }
+            : {}),
         } as Record<string, string | undefined>,
         permissionMode: 'bypassPermissions',
         allowDangerouslySkipPermissions: true,

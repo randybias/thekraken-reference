@@ -6,7 +6,7 @@ Slack channels and conversations.
 
 ## Platform
 
-- Bot: The Kraken v2 (thekraken2)
+- Bot: The Kraken (thekraken)
 - Slack channel only (Socket Mode via @slack/bolt)
 - Agent runtime: in-process Claude Agent SDK (no DinD containers)
 - Cluster operations: tentacular-mcp server
