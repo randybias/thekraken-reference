@@ -249,9 +249,9 @@ async function processGroupMessages(slotKey: string): Promise<boolean> {
   const replyThreadTs = isDM
     ? undefined
     : (threadTs ??
-       (missedMessages[0]?.id?.startsWith('slack-')
-         ? missedMessages[0].id.slice(6)
-         : undefined));
+      (missedMessages[0]?.id?.startsWith('slack-')
+        ? missedMessages[0].id.slice(6)
+        : undefined));
 
   logger.info(
     {
@@ -354,12 +354,19 @@ async function processGroupMessages(slotKey: string): Promise<boolean> {
   // Questions and greetings get a lighter ACK; directives get a stronger one.
   const hasExistingSession = !!sessionId;
   if (!hasExistingSession) {
-    const firstUserMsg = missedMessages.find((m) => !m.is_from_me && !m.is_bot_message);
+    const firstUserMsg = missedMessages.find(
+      (m) => !m.is_from_me && !m.is_bot_message,
+    );
     const text = firstUserMsg?.content.trim() || '';
-    const looksLikeQuestion = /\?("|'|\s)*$/i.test(text) ||
+    const looksLikeQuestion =
+      /\?("|'|\s)*$/i.test(text) ||
       /^(what|why|how|is|are|can|does|where|when|who)\b/i.test(text);
-    const looksLikeGreeting = /^(hi|hey|hello|yo|sup|good morning|good afternoon|good evening)\b/i.test(text) && text.length < 50;
-    const looksLikeBuildRequest = !looksLikeQuestion &&
+    const looksLikeGreeting =
+      /^(hi|hey|hello|yo|sup|good morning|good afternoon|good evening)\b/i.test(
+        text,
+      ) && text.length < 50;
+    const looksLikeBuildRequest =
+      !looksLikeQuestion &&
       /\b(build|create|set up|make|deploy|scaffold)\b/i.test(text);
 
     if (looksLikeBuildRequest) {
@@ -573,12 +580,9 @@ async function startMessageLoop(): Promise<void> {
 
           const isMainGroup = group.isMain === true;
           const isDM = chatJid.startsWith('D');
-          const isRealThreadReply = slotMessages.some(
-            (m) => !!m.thread_ts,
-          );
+          const isRealThreadReply = slotMessages.some((m) => !!m.thread_ts);
           const botInThread =
-            isRealThreadReply &&
-            hasThreadSession(`${chatJid}:${threadTs}`);
+            isRealThreadReply && hasThreadSession(`${chatJid}:${threadTs}`);
           const needsTrigger =
             !isMainGroup &&
             !isDM &&
@@ -668,15 +672,24 @@ function recoverPendingMessages(): void {
       // double-responding after a pod restart.
       const slotSepIdx = slot.indexOf(THREAD_SEP);
       const slotThreadTs =
-        slotSepIdx === -1 ? undefined : slot.slice(slotSepIdx + THREAD_SEP.length);
+        slotSepIdx === -1
+          ? undefined
+          : slot.slice(slotSepIdx + THREAD_SEP.length);
       const slotMessages = pending.filter((m) => {
-        const mThreadTs = m.thread_ts ?? (m.id?.startsWith('slack-') ? m.id.slice(6) : undefined);
+        const mThreadTs =
+          m.thread_ts ??
+          (m.id?.startsWith('slack-') ? m.id.slice(6) : undefined);
         return mThreadTs === slotThreadTs;
       });
-      const newestSlotTs = slotMessages.length > 0
-        ? slotMessages[slotMessages.length - 1].timestamp
-        : undefined;
-      if (slotThreadTs && newestSlotTs && hasOutboundInThread(chatJid, slotThreadTs, newestSlotTs)) {
+      const newestSlotTs =
+        slotMessages.length > 0
+          ? slotMessages[slotMessages.length - 1].timestamp
+          : undefined;
+      if (
+        slotThreadTs &&
+        newestSlotTs &&
+        hasOutboundInThread(chatJid, slotThreadTs, newestSlotTs)
+      ) {
         const cursorKey = `${chatJid}:${slotThreadTs}`;
         if (newestSlotTs) {
           lastAgentTimestamp[cursorKey] = newestSlotTs;

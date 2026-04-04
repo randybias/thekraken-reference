@@ -43,11 +43,17 @@ function cleanupIpcErrors(errorsDir: string): void {
           logger.debug({ filePath }, 'Deleted stale IPC error file');
         }
       } catch (err) {
-        logger.warn({ filePath, err }, 'Error checking/deleting IPC error file');
+        logger.warn(
+          { filePath, err },
+          'Error checking/deleting IPC error file',
+        );
       }
     }
   } catch (err) {
-    logger.warn({ errorsDir, err }, 'Error reading IPC errors directory for cleanup');
+    logger.warn(
+      { errorsDir, err },
+      'Error reading IPC errors directory for cleanup',
+    );
   }
 }
 
