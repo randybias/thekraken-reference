@@ -29,7 +29,7 @@ spec:
           image: {{ include "thekraken2.image" . }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           ports:
-            - name: health
+            - name: http
               containerPort: 3000
               protocol: TCP
           envFrom:
@@ -55,6 +55,11 @@ spec:
             - name: data
               mountPath: /app/store
               subPath: store
+            {{- if .Values.gitState.enabled }}
+            - name: git-credentials
+              mountPath: /app/.git-credentials
+              readOnly: true
+            {{- end }}
       volumes:
         - name: data
           {{- if .Values.persistence.enabled }}
@@ -63,6 +68,12 @@ spec:
           {{- else }}
           emptyDir: {}
           {{- end }}
+        {{- if .Values.gitState.enabled }}
+        - name: git-credentials
+          secret:
+            secretName: {{ .Values.gitState.credentialsSecret }}
+            defaultMode: 0400
+        {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}

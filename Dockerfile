@@ -1,6 +1,8 @@
 # Single-stage build: node:22 has build tools needed for better-sqlite3 native module
 FROM node:22
 
+RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /app
 
 # Disable husky in CI/Docker

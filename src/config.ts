@@ -16,15 +16,15 @@ export const IPC_POLL_INTERVAL = 1000;
 const PROJECT_ROOT = process.cwd();
 const HOME_DIR = process.env.HOME || os.homedir();
 
+export const STORE_DIR = path.resolve(PROJECT_ROOT, 'store');
+export const GROUPS_DIR = path.resolve(PROJECT_ROOT, 'groups');
+export const DATA_DIR = path.resolve(PROJECT_ROOT, 'data');
 export const SENDER_ALLOWLIST_PATH = path.join(
-  HOME_DIR,
+  DATA_DIR,
   '.config',
   'thekraken',
   'sender-allowlist.json',
 );
-export const STORE_DIR = path.resolve(PROJECT_ROOT, 'store');
-export const GROUPS_DIR = path.resolve(PROJECT_ROOT, 'groups');
-export const DATA_DIR = path.resolve(PROJECT_ROOT, 'data');
 
 // Agent (in-process SDK) config — replaces container config
 export const AGENT_TIMEOUT = parseInt(
@@ -32,12 +32,12 @@ export const AGENT_TIMEOUT = parseInt(
   10,
 ); // 30min default
 export const AGENT_IDLE_TIMEOUT = parseInt(
-  process.env.AGENT_IDLE_TIMEOUT || '1800000',
+  process.env.AGENT_IDLE_TIMEOUT || '60000',
   10,
-); // 30min default
+); // 60s default — prevents slot exhaustion under MAX_CONCURRENT_AGENTS
 export const MAX_CONCURRENT_AGENTS = Math.max(
   1,
-  parseInt(process.env.MAX_CONCURRENT_AGENTS || '5', 10) || 5,
+  parseInt(process.env.MAX_CONCURRENT_AGENTS || '30', 10) || 30,
 );
 
 // Tentacular MCP server

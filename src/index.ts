@@ -20,6 +20,9 @@ import {
   getRouterState,
   getThreadMessagesSince,
   getThreadSession,
+  hasThreadSession,
+  hasOutboundInThread,
+  clearThreadSessionIds,
   initDatabase,
   setRegisteredGroup,
   setRouterState,
@@ -40,7 +43,12 @@ import {
   shouldDropMessage,
 } from './sender-allowlist.js';
 import { startSchedulerLoop } from './task-scheduler.js';
-import { startHealthServer, setSlackConnected } from './health.js';
+import {
+  startHealthServer,
+  setSlackConnected,
+  setHealthProbes,
+  createHealthRoute,
+} from './health.js';
 import {
   initiateDeviceAuth,
   pollForToken,
@@ -56,15 +64,15 @@ export { escapeXml, formatMessages } from './router.js';
 
 let lastTimestamp = '';
 let sessions: Record<string, string> = {};
-let registeredGroups: Record<string, RegisteredGroup> = {};
-let lastAgentTimestamp: Record<string, string> = {};
-let messageLoopRunning = false;
 
 /**
  * Tracks Slack users who have an in-flight device auth poll.
- * Key: slack user ID. Prevents launching duplicate auth flows for the same user.
+ * Prevents launching duplicate auth flows for the same user.
  */
 const pendingAuthUsers = new Set<string>();
+let registeredGroups: Record<string, RegisteredGroup> = {};
+let lastAgentTimestamp: Record<string, string> = {};
+let messageLoopRunning = false;
 
 const channels: Channel[] = [];
 const queue = new GroupQueue();
@@ -190,10 +198,37 @@ async function processGroupMessages(slotKey: string): Promise<boolean> {
 
   if (missedMessages.length === 0) return true;
 
-  // Thread replies don't need the trigger — if you're replying in a thread
-  // the bot started, you're clearly talking to it.
-  const isThreadReply = !!threadTs;
-  if (!isMainGroup && group.requiresTrigger !== false && !isThreadReply) {
+  // Restart resilience: if we already sent a reply in this thread AFTER the
+  // newest user message, we've already handled it — skip to avoid double-response.
+  // Only applies on restart recovery, not to new messages arriving after our reply.
+  const newestUserTs = missedMessages[missedMessages.length - 1].timestamp;
+  if (threadTs && hasOutboundInThread(chatJid, threadTs, newestUserTs)) {
+    lastAgentTimestamp[cursorKey] = newestUserTs;
+    saveState();
+    logger.debug(
+      { chatJid, threadTs },
+      'Already replied after latest user message, skipping (outbound tracking)',
+    );
+    return true;
+  }
+
+  // DMs (channel ID starts with D) always bypass the trigger — if someone
+  // DMs the bot, they're obviously talking to it.
+  const isDM = chatJid.startsWith('D');
+
+  // Only skip the trigger check if: it's a DM, OR the bot is already
+  // participating in a real Slack thread (has an existing session row).
+  // Synthetic thread keys (top-level messages given their own ts) must
+  // still pass the trigger in channels.
+  const isRealThreadReply = missedMessages.some((m) => !!m.thread_ts);
+  const botInThread =
+    isRealThreadReply && hasThreadSession(`${chatJid}:${threadTs}`);
+  if (
+    !isMainGroup &&
+    !isDM &&
+    group.requiresTrigger !== false &&
+    !botInThread
+  ) {
     const allowlistCfg = loadSenderAllowlist();
     const hasTrigger = missedMessages.some(
       (m) =>
@@ -206,17 +241,17 @@ async function processGroupMessages(slotKey: string): Promise<boolean> {
   const prompt = formatMessages(missedMessages, TIMEZONE);
 
   const previousCursor = lastAgentTimestamp[cursorKey] || '';
-  lastAgentTimestamp[cursorKey] =
-    missedMessages[missedMessages.length - 1].timestamp;
-  saveState();
+  // Cursor deferred until after successful processing — prevents message
+  // loss if the pod is killed while runAgent() is in progress.
 
-  // For top-level messages (no thread_ts), reply in a thread off the first
-  // triggering message. Extract the Slack ts from the message ID (format: slack-{ts}).
-  const replyThreadTs =
-    threadTs ??
-    (missedMessages[0]?.id?.startsWith('slack-')
-      ? missedMessages[0].id.slice(6)
-      : undefined);
+  // For top-level channel messages (no thread_ts), reply in a thread off the
+  // first triggering message. DMs are flat conversation — no threading.
+  const replyThreadTs = isDM
+    ? undefined
+    : (threadTs ??
+       (missedMessages[0]?.id?.startsWith('slack-')
+         ? missedMessages[0].id.slice(6)
+         : undefined));
 
   logger.info(
     {
@@ -248,8 +283,10 @@ async function processGroupMessages(slotKey: string): Promise<boolean> {
     }, AGENT_IDLE_TIMEOUT);
   };
 
-  // --- Per-user OIDC auth check ---
-  // Extract the triggering user's Slack ID from the first non-bot message.
+  // --- Per-user OIDC auth ---
+  // Get the user's OIDC token for MCP server access. If no valid token exists,
+  // initiate device auth flow so the user can authenticate. The agent operates
+  // on behalf of the user using their token (transitive trust).
   const triggerMsg = missedMessages.find(
     (m) => !m.is_from_me && !m.is_bot_message,
   );
@@ -265,22 +302,19 @@ async function processGroupMessages(slotKey: string): Promise<boolean> {
     }
 
     if (token !== null) {
-      // Valid token — proceed to agent (empty string means OIDC not configured)
+      // Valid token — proceed (empty string means OIDC not configured)
       userToken = token || undefined;
     } else if (!pendingAuthUsers.has(slackUserId)) {
-      // No valid token and no pending auth — initiate device flow in background
+      // No valid token — initiate device auth flow
       pendingAuthUsers.add(slackUserId);
-      logger.info(
-        { slackUserId },
-        'OIDC device auth required, sending login link',
-      );
+      logger.info({ slackUserId }, 'OIDC device auth required');
 
       initiateDeviceAuth()
         .then(async (flow: DeviceAuthResponse) => {
           const loginUrl =
             flow.verification_uri_complete ?? flow.verification_uri;
           const loginMsg =
-            `To use Tentacular tools, you need to authenticate.\n` +
+            `To get started, I need you to log in.\n` +
             `Open this link and enter code *${flow.user_code}*:\n${loginUrl}\n` +
             `_(This link expires in ${Math.floor(flow.expires_in / 60)} minutes)_`;
           await channel.sendMessage(chatJid, loginMsg, replyThreadTs);
@@ -291,17 +325,14 @@ async function processGroupMessages(slotKey: string): Promise<boolean> {
             flow.expires_in,
           );
           storeTokenForUser(slackUserId, tokens);
-          logger.info(
-            { slackUserId },
-            'OIDC auth complete, queuing slot for retry',
-          );
+          logger.info({ slackUserId }, 'OIDC auth complete, retrying');
           queue.enqueueMessageCheck(slotKey);
         })
         .catch((err) => {
           const msg =
             err instanceof Error && err.message.includes('deadline')
-              ? 'Authentication timed out. Please try your message again to get a new login link.'
-              : 'Authentication failed. Please try your message again.';
+              ? 'Login timed out. Send your message again to get a new link.'
+              : 'Login failed. Send your message again to retry.';
           logger.warn({ slackUserId, err }, 'OIDC device auth failed');
           channel.sendMessage(chatJid, msg, replyThreadTs).catch(() => {});
         })
@@ -309,32 +340,41 @@ async function processGroupMessages(slotKey: string): Promise<boolean> {
           pendingAuthUsers.delete(slackUserId);
         });
 
-      // Roll back cursor — messages not yet processed
-      lastAgentTimestamp[cursorKey] = previousCursor;
-      saveState();
+      // Cursor was never advanced — messages will retry after auth completes
       return true;
     } else {
-      // Auth already in flight for this user — skip silently, poll will retry
-      lastAgentTimestamp[cursorKey] = previousCursor;
-      saveState();
+      // Auth already in flight for this user — wait silently
       return true;
     }
   }
-  // --- End OIDC auth check ---
+  // --- End OIDC auth ---
 
-  // --- Start hook: acknowledge the request ---
-  // For initial triggers (not thread follow-ups with an existing session),
-  // send a quick acknowledgement so the user knows we're working on it.
+  // --- Start hook: acknowledge all directives ---
+  // Always ACK non-question messages so the user knows we received it.
+  // Questions and greetings get a lighter ACK; directives get a stronger one.
   const hasExistingSession = !!sessionId;
-  const looksLikeBuildRequest = missedMessages.some((m) =>
-    /\b(build|create|set up|make|deploy|scaffold)\b/i.test(m.content),
-  );
-  if (!hasExistingSession && looksLikeBuildRequest) {
-    await channel.sendMessage(
-      chatJid,
-      "On it! I'll set this up for you. This may take a few minutes — I'll keep you posted.",
-      replyThreadTs,
-    );
+  if (!hasExistingSession) {
+    const firstUserMsg = missedMessages.find((m) => !m.is_from_me && !m.is_bot_message);
+    const text = firstUserMsg?.content.trim() || '';
+    const looksLikeQuestion = /\?("|'|\s)*$/i.test(text) ||
+      /^(what|why|how|is|are|can|does|where|when|who)\b/i.test(text);
+    const looksLikeGreeting = /^(hi|hey|hello|yo|sup|good morning|good afternoon|good evening)\b/i.test(text) && text.length < 50;
+    const looksLikeBuildRequest = !looksLikeQuestion &&
+      /\b(build|create|set up|make|deploy|scaffold)\b/i.test(text);
+
+    if (looksLikeBuildRequest) {
+      await channel.sendMessage(
+        chatJid,
+        "On it! I'll set this up for you. This may take a few minutes — I'll keep you posted.",
+        replyThreadTs,
+      );
+    } else if (!looksLikeGreeting) {
+      await channel.sendMessage(
+        chatJid,
+        'Got it, working on this now.',
+        replyThreadTs,
+      );
+    }
   }
 
   await channel.setTyping?.(chatJid, true);
@@ -374,8 +414,8 @@ async function processGroupMessages(slotKey: string): Promise<boolean> {
         // Replace common jargon terms with user-friendly alternatives.
         // This catches cases where the agent leaks jargon despite persona instructions.
         text = text
-          .replace(/\bnamespace\b/gi, 'workspace')
-          .replace(/\bnamespaces\b/gi, 'workspaces')
+          .replace(/\bnamespace\b/gi, 'enclave')
+          .replace(/\bnamespaces\b/gi, 'enclaves')
           .replace(/\bDAG\b/g, 'workflow')
           .replace(/\bthe pod\b/gi, 'the service')
           .replace(/\bpod is\b/gi, 'service is')
@@ -430,6 +470,10 @@ async function processGroupMessages(slotKey: string): Promise<boolean> {
     touchThreadSession(threadSessionKey);
   }
 
+  // Cursor advancement: only after runAgent() completes.
+  // This ensures messages are reprocessed if the pod is killed mid-processing.
+  const newestTs = missedMessages[missedMessages.length - 1].timestamp;
+
   if (output.status === 'error' || hadError) {
     // If the error is a stale session, clear it so the retry starts fresh
     if (output.error?.includes('No conversation found with session ID')) {
@@ -445,21 +489,26 @@ async function processGroupMessages(slotKey: string): Promise<boolean> {
       }
     }
     if (outputSentToUser) {
+      // Output was sent — advance cursor to prevent duplicate responses
+      lastAgentTimestamp[cursorKey] = newestTs;
+      saveState();
       logger.warn(
         { group: group.name, threadTs: replyThreadTs },
-        'Agent error after output was sent, skipping cursor rollback to prevent duplicates',
+        'Agent error after output was sent, advancing cursor to prevent duplicates',
       );
       return true;
     }
-    lastAgentTimestamp[cursorKey] = previousCursor;
-    saveState();
+    // No output sent — cursor stays at previousCursor for automatic retry
     logger.warn(
       { group: group.name, threadTs: replyThreadTs },
-      'Agent error, rolled back message cursor for retry',
+      'Agent error with no output sent, cursor unchanged for retry',
     );
     return false;
   }
 
+  // Success: advance cursor
+  lastAgentTimestamp[cursorKey] = newestTs;
+  saveState();
   return true;
 }
 
@@ -523,9 +572,18 @@ async function startMessageLoop(): Promise<void> {
           }
 
           const isMainGroup = group.isMain === true;
-          const isThreadReply = !!threadTs;
+          const isDM = chatJid.startsWith('D');
+          const isRealThreadReply = slotMessages.some(
+            (m) => !!m.thread_ts,
+          );
+          const botInThread =
+            isRealThreadReply &&
+            hasThreadSession(`${chatJid}:${threadTs}`);
           const needsTrigger =
-            !isMainGroup && group.requiresTrigger !== false && !isThreadReply;
+            !isMainGroup &&
+            !isDM &&
+            group.requiresTrigger !== false &&
+            !botInThread;
 
           if (needsTrigger) {
             const allowlistCfg = loadSenderAllowlist();
@@ -571,16 +629,22 @@ async function startMessageLoop(): Promise<void> {
 }
 
 function recoverPendingMessages(): void {
-  // Clear Claude sessions — they're ephemeral and don't survive restarts.
+  // Claude sessions now persist across restarts via ~/.claude on PVC.
+  // Keep thread session IDs so we can resume conversations.
+  // Clear in-memory session map (will be re-populated from DB on demand).
   for (const folder of Object.keys(sessions)) {
     delete sessions[folder];
   }
 
-  // Find ALL unprocessed messages and enqueue their specific slots.
-  // Thread replies need their thread slot (chatJid|thread|thread_ts),
-  // not the bare channel JID, so they get the thread trigger skip.
+  // Only recover recent messages (last 10 minutes). Older messages are stale
+  // and would flood the queue with slots that almost never match a trigger.
+  const recoverySince = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+
   for (const [chatJid] of Object.entries(registeredGroups)) {
-    const sinceTimestamp = lastAgentTimestamp[chatJid] || '';
+    // Use the later of the stored cursor and the 10-min cutoff
+    const storedCursor = lastAgentTimestamp[chatJid] || '';
+    const sinceTimestamp =
+      storedCursor > recoverySince ? storedCursor : recoverySince;
     const pending = getMessagesSince(chatJid, sinceTimestamp, ASSISTANT_NAME);
     if (pending.length === 0) continue;
 
@@ -600,13 +664,40 @@ function recoverPendingMessages(): void {
     );
 
     for (const slot of slots) {
+      // Restart resilience: skip slots where we already replied to avoid
+      // double-responding after a pod restart.
+      const slotSepIdx = slot.indexOf(THREAD_SEP);
+      const slotThreadTs =
+        slotSepIdx === -1 ? undefined : slot.slice(slotSepIdx + THREAD_SEP.length);
+      const slotMessages = pending.filter((m) => {
+        const mThreadTs = m.thread_ts ?? (m.id?.startsWith('slack-') ? m.id.slice(6) : undefined);
+        return mThreadTs === slotThreadTs;
+      });
+      const newestSlotTs = slotMessages.length > 0
+        ? slotMessages[slotMessages.length - 1].timestamp
+        : undefined;
+      if (slotThreadTs && newestSlotTs && hasOutboundInThread(chatJid, slotThreadTs, newestSlotTs)) {
+        const cursorKey = `${chatJid}:${slotThreadTs}`;
+        if (newestSlotTs) {
+          lastAgentTimestamp[cursorKey] = newestSlotTs;
+        }
+        saveState();
+        logger.debug(
+          { chatJid, slotThreadTs },
+          'Recovery: already replied in thread, advancing cursor and skipping',
+        );
+        continue;
+      }
       queue.enqueueMessageCheck(slot);
     }
   }
 }
 
 async function main(): Promise<void> {
-  startHealthServer();
+  const slackMode = process.env.SLACK_MODE || 'http';
+  if (slackMode !== 'http') {
+    startHealthServer();
+  }
   initDatabase();
   logger.info('Database initialized');
   loadState();
@@ -656,16 +747,7 @@ async function main(): Promise<void> {
       storeMessage(msg);
     },
     knownChannelIds: Object.keys(registeredGroups),
-    onReconnect: () => {
-      // After watchdog reconnect, enqueue checks for all registered groups
-      // to catch any messages missed during the dead socket window
-      logger.info(
-        'Watchdog reconnect: re-checking all groups for missed messages',
-      );
-      for (const chatJid of Object.keys(registeredGroups)) {
-        queue.enqueueMessageCheck(chatJid);
-      }
-    },
+    healthRoute: slackMode === 'http' ? createHealthRoute() : undefined,
     onChatMetadata: (
       chatJid: string,
       timestamp: string,
@@ -679,7 +761,32 @@ async function main(): Promise<void> {
   channels.push(slackChannel);
   await slackChannel.connect();
   setSlackConnected(true);
+  setHealthProbes(() => slackChannel.lastEventTime());
   logger.info('Slack channel connected');
+
+  // Discover all channels the bot is a member of and register any missing ones
+  try {
+    const discovered = await slackChannel.discoverChannels();
+    let registered = 0;
+    for (const ch of discovered) {
+      if (!registeredGroups[ch.id]) {
+        registerGroup(ch.id, {
+          name: ch.name,
+          folder: 'default',
+          trigger: `@${ASSISTANT_NAME}`,
+          added_at: new Date().toISOString(),
+          requiresTrigger: ch.type !== 'dm',
+        });
+        registered++;
+      }
+    }
+    logger.info(
+      { discovered: discovered.length, registered },
+      'Channel discovery complete',
+    );
+  } catch (err) {
+    logger.warn({ err }, 'Channel discovery failed (non-fatal)');
+  }
 
   startSchedulerLoop({
     registeredGroups: () => registeredGroups,

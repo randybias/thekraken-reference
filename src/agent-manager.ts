@@ -245,6 +245,24 @@ function createPreCompactHook(
         formatTranscriptMarkdown(messages, summary, assistantName),
       );
       logger.debug({ filePath }, 'Archived conversation transcript');
+
+      try {
+        const entries = fs.readdirSync(conversationsDir);
+        if (entries.length > 100) {
+          const filesWithMtime = entries.map((f) => {
+            const fp = path.join(conversationsDir, f);
+            return { name: fp, mtime: fs.statSync(fp).mtimeMs };
+          });
+          filesWithMtime.sort((a, b) => a.mtime - b.mtime);
+          const toDelete = filesWithMtime.slice(0, filesWithMtime.length - 100);
+          for (const { name: fp } of toDelete) {
+            fs.unlinkSync(fp);
+            logger.debug({ filePath: fp }, 'Deleted old conversation archive');
+          }
+        }
+      } catch (retentionErr) {
+        logger.warn({ retentionErr }, 'Conversation archive retention failed');
+      }
     } catch (err) {
       logger.warn({ err }, 'Failed to archive transcript');
     }
@@ -312,13 +330,15 @@ export async function runAgent(
     },
   };
 
-  if (TENTACULAR_MCP_URL && input.userToken) {
+  if (TENTACULAR_MCP_URL) {
+    const mcpHeaders: Record<string, string> = {};
+    if (input.userToken) {
+      mcpHeaders['Authorization'] = `Bearer ${input.userToken}`;
+    }
     mcpServers['tentacular'] = {
       type: 'http' as const,
       url: TENTACULAR_MCP_URL,
-      headers: {
-        Authorization: `Bearer ${input.userToken}`,
-      },
+      ...(Object.keys(mcpHeaders).length > 0 ? { headers: mcpHeaders } : {}),
     };
   }
 

@@ -29,11 +29,11 @@ securityContext:
 
 resources:
   requests:
-    cpu: 100m
-    memory: 256Mi
-  limits:
     cpu: 500m
-    memory: 512Mi
+    memory: 1Gi
+  limits:
+    cpu: 4000m
+    memory: 8Gi
 
 # Health probe configuration
 livenessProbe:
@@ -69,11 +69,20 @@ config:
   # Container registry for tentacular engine images (used by tntc deploy)
   registry: "ghcr.io/randybias"
 
+slack:
+  mode: "http"  # "http" for Events API (prod), "socket" for Socket Mode (dev)
+
+ingress:
+  enabled: true
+  host: "kraken.eastus-dev1.ospo-dev.miralabs.dev"
+  clusterIssuer: "letsencrypt-prod"
+
 # Secrets — set at install time, never committed
 # helm install ... --set secrets.slackBotToken=xoxb-...
 secrets:
   slackBotToken: ""
   slackAppToken: ""
+  slackSigningSecret: ""  # Required for HTTP mode (from Slack app Basic Information)
   anthropicApiKey: ""
   oidcClientSecret: ""
   # Optional: reference an existing Secret instead of creating one
@@ -95,6 +104,12 @@ oidc:
 
 networkPolicy:
   enabled: true
+
+gitState:
+  enabled: false
+  repoUrl: ""
+  branch: "main"
+  credentialsSecret: ""  # K8s Secret with key 'token' (HTTPS PAT)
 
 nodeSelector: {}
 tolerations: []

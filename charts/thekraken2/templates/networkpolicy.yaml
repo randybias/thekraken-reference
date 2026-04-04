@@ -13,9 +13,21 @@ spec:
   policyTypes:
     - Egress
     - Ingress
+  {{- if eq .Values.slack.mode "http" }}
+  # Allow Traefik ingress controller → port 3000 for Slack Events API
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: traefik
+      ports:
+        - protocol: TCP
+          port: 3000
+  {{- else }}
   # No ingress rules = deny all inbound traffic.
   # Kubelet health probes use host networking and bypass NetworkPolicy.
   ingress: []
+  {{- end }}
   egress:
     # kube-dns: UDP + TCP port 53 — scoped to kube-dns pods only
     - to:
@@ -47,4 +59,11 @@ spec:
       ports:
         - protocol: TCP
           port: {{ .Values.mcp.port }}
+
+    {{- if .Values.gitState.enabled }}
+    # Git SSH egress — needed when cloning/pulling via SSH
+    - ports:
+        - protocol: TCP
+          port: 22
+    {{- end }}
 {{- end }}
