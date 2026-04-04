@@ -13,12 +13,12 @@ Inbound Slack messages → SQLite store → message loop polls → `runAgent()` 
 | `src/index.ts` | Orchestrator: state, message loop, agent dispatch |
 | `src/agent-manager.ts` | In-process `query()` runner, MessageStream, PreCompact hook |
 | `src/agent-tools.ts` | Stdio MCP server (send_message, task CRUD) spawned per agent session |
-| `src/channels/slack.ts` | Slack Socket Mode channel via `@slack/bolt` |
+| `src/channels/slack.ts` | Slack channel via `@slack/bolt` (HTTP Events API or Socket Mode) |
 | `src/group-queue.ts` | Concurrency manager — per-group and per-thread queue slots |
 | `src/ipc.ts` | IPC watcher: processes agent → host messages/tasks from filesystem |
 | `src/task-scheduler.ts` | Runs scheduled tasks via `runAgent()` |
 | `src/config.ts` | All config: paths, timeouts, MCP URL, trigger pattern |
-| `src/db.ts` | SQLite: messages, sessions, thread_sessions, scheduled_tasks |
+| `src/db.ts` | SQLite: messages, sessions, thread_sessions, scheduled_tasks, outbound_messages |
 | `groups/{name}/CLAUDE.md` | Per-group memory injected as system prompt |
 | `groups/global/CLAUDE.md` | Global memory appended to all non-main group prompts |
 | `charts/thekraken2/` | Helm chart for Kubernetes deployment |
@@ -31,7 +31,9 @@ Set at runtime via environment variables or `.env` file:
 | Variable | Purpose |
 |----------|---------|
 | `SLACK_BOT_TOKEN` | Slack bot OAuth token (`xoxb-...`) |
-| `SLACK_APP_TOKEN` | Slack app-level token for Socket Mode (`xapp-...`) |
+| `SLACK_APP_TOKEN` | Slack app-level token for Socket Mode (`xapp-...`) — only needed when `SLACK_MODE=socket` |
+| `SLACK_SIGNING_SECRET` | Slack signing secret for HTTP Events API — only needed when `SLACK_MODE=http` |
+| `SLACK_MODE` | Slack transport: `http` (Events API, production default) or `socket` (Socket Mode, local dev) |
 | `ANTHROPIC_API_KEY` | Anthropic API key |
 | `TENTACULAR_MCP_URL` | URL of tentacular-mcp in-cluster server (optional) |
 | `OIDC_ISSUER` | Keycloak realm URL (e.g. `https://keycloak.example.com/realms/tentacular`) |
@@ -65,6 +67,15 @@ Data (SQLite, IPC dirs, conversation archives) is persisted to a 1Gi PVC mounted
 ## Thread Support
 
 Each Slack `thread_ts` gets its own queue slot (`chatJid|thread|thread_ts`), Claude session, and message cursor. The bot replies in-thread automatically. Threads run concurrently with the channel-level conversation.
+
+## Slack Transport Modes
+
+The bot supports two Slack transports controlled by `SLACK_MODE`:
+
+- **`http`** (default, production): Slack POSTs events to `https://kraken.eastus-dev1.ospo-dev.miralabs.dev/slack/events`. Requires `SLACK_SIGNING_SECRET`. Bolt runs an HTTP server on port 3000. Ingress + TLS required.
+- **`socket`** (local dev): Uses WebSocket via `SLACK_APP_TOKEN`. No Ingress needed. Standalone health server on port 3000.
+
+See `docs/slack-events-api-setup.md` for Slack app configuration and `docs/events-api-rollout.md` for deployment and rollback procedures.
 
 ## Group Registration
 

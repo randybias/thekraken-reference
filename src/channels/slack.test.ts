@@ -52,6 +52,11 @@ vi.mock('../logger.js', () => ({
   },
 }));
 
+// Mock db.js — storeOutboundMessage is called by sendMessage
+vi.mock('../db.js', () => ({
+  storeOutboundMessage: vi.fn(),
+}));
+
 import { createSlackChannel } from './slack.js';
 import type { NewMessage } from '../types.js';
 
@@ -95,6 +100,8 @@ async function fireMessage(
 beforeEach(() => {
   vi.clearAllMocks();
   registeredMessageHandler = null;
+  // Use socket mode so tests don't need a signing secret
+  process.env.SLACK_MODE = 'socket';
   // Reset environment tokens so missing-token test can override
   delete process.env.SLACK_BOT_TOKEN;
   delete process.env.SLACK_APP_TOKEN;

@@ -157,7 +157,13 @@ export class GroupQueue {
   sendMessage(groupJid: string, text: string): boolean {
     const state = this.getGroup(groupJid);
     if (!state.active || !state.handle || state.isTaskContainer) return false;
-    state.idleWaiting = false;
+    // If the agent is idle-waiting, close it and let a fresh dispatch handle
+    // the follow-up. Piped messages to idle agents are unreliable — the SDK's
+    // query() may not wake up to process them.
+    if (state.idleWaiting) {
+      this.closeAgent(groupJid);
+      return false;
+    }
     return state.handle.sendMessage(text);
   }
 

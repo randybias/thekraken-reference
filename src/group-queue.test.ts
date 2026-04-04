@@ -330,18 +330,17 @@ describe('GroupQueue', () => {
     // Agent becomes idle
     queue.notifyIdle('group1@g.us');
 
-    // A new user message arrives — resets idleWaiting
-    queue.sendMessage('group1@g.us', 'hello');
-    expect(handle.sendMessage).toHaveBeenCalledWith('hello');
+    // A new user message arrives while idle — closes agent for fresh dispatch
+    const sent = queue.sendMessage('group1@g.us', 'hello');
+    expect(sent).toBe(false);
+    expect(closeSpy).toHaveBeenCalled();
 
     // Reset close spy after the sendMessage call
     closeSpy.mockClear();
 
-    // Task enqueued after message reset — should NOT preempt (agent is working)
+    // Task enqueued after close — should queue (agent is shutting down)
     const taskFn = vi.fn(async () => {});
     queue.enqueueTask('group1@g.us', 'task-1', taskFn);
-
-    expect(closeSpy).not.toHaveBeenCalled();
 
     resolveProcess!();
     await vi.advanceTimersByTimeAsync(10);

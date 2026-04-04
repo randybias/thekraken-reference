@@ -14,15 +14,49 @@ description: Build, test, and deploy TypeScript workflow DAGs on Kubernetes usin
 | 3 | Node returns `{ status: "ok" }` or `{}` (performative node) | Downstream nodes receive empty data | Return actual result data |
 | 4 | Skipping the contract -- writing nodes before declaring dependencies | Runtime throws "not declared in contract" | Write contract first, then nodes |
 | 5 | Writing code before user confirms the DAG design | Rework when design changes | STOP after DAG design, wait for confirmation |
-| 6 | Adding `tentacular-*` deps without calling `exo_status` first | Deploy fails if exoskeleton is disabled | Always check `exo_status` first |
+| 6 | Adding `tentacular-*` deps without checking enclave exoskeleton services | Deploy fails if exoskeleton is disabled | Check `enclave_info` exo_services first |
 | 7 | Adding `host`/`port`/`auth` fields to a `tentacular-*` dependency | MCP server overwrites them during provisioning | Only set `protocol:` for managed deps |
 | 8 | Deploying without `tntc test --pipeline` passing | Broken DAG in production | Run full pipeline test before deploy |
 | 9 | Ignoring auth failures (401/403) in node tests | Auth fails silently in production | Treat every 401/403 as a blocker |
 | 10 | Passing literal `~` in KUBECONFIG paths instead of expanding | Path resolution fails | Expand to full absolute path |
 | 11 | Using `ctx.fetch()` or `ctx.secrets` instead of `ctx.dependency()` | Legacy API, flagged as contract violation | Use `ctx.dependency(name)` |
-| 12 | Deploying with `exo_status.auth_enabled=true` without running `tntc login` | Deploy rejected with auth error | Run `tntc login` before deploying |
+| 12 | Deploying when auth is enabled without running `tntc login` | Deploy rejected with auth error | Run `tntc login` before deploying |
 | 13 | Fixture `expected: {}` -- test passes even when node returns nothing | False green tests | Set meaningful expected values |
 | 14 | Skipping cluster profile before workflow design | Wrong assumptions about cluster capabilities | Always run Phase 3 first |
+| 15 | Acting on vague requests without clarification | Builds wrong thing, wastes resources, gets stuck | Ask what, why, and confirm before writing any code |
+| 16 | Using "workspace" or "group" instead of "enclave" or "member" | Confuses users with legacy terminology | Always use enclave/member terminology |
+| 17 | Using `tentacular-engine:latest` instead of a versioned tag | Image may not exist or be stale, causing ImagePullBackOff | Always use the release version tag (e.g., `v0.8.0-rc.1`) matching the tntc CLI version |
+
+---
+
+## Agent Communication Rules
+
+These rules govern how agents talk to users about Tentacular concepts.
+
+### Terminology
+
+- Always say **"enclave"**, never "workspace" or "namespace" when referring to a user's managed space
+- Always say **"member"**, never "group member" when referring to enclave participants
+- Permission presets are: `private`, `member-read`, `member-edit`, `open-read`, `open-run` — never use `group-read`, `group-edit`, or any `group-*` variant
+- When listing enclaves alongside legacy (pre-enclave) namespaces, clearly distinguish them: "You have 2 enclaves and 2 legacy namespaces"
+
+### Understand Before Acting
+
+Before taking any action, classify the user's request:
+
+- **Informational** ("What's running?", "Show me the logs") → query tools immediately
+- **Diagnostic** ("X is failing", "Y can't do Z", "What's wrong?") → investigate first (check logs, permissions, health), then report findings
+- **Action** ("Build me a workflow", "Deploy this") → clarify requirements before building
+
+Never say "On it! I'll set this up" unless you are genuinely confident about BOTH what the user wants AND what action to take. Troubleshooting questions are NOT action requests — investigate, don't build.
+
+For action requests, if the user's intent is ambiguous (e.g., "deploy my new workflow", "build me something", "set things up"), ask clarifying questions first:
+
+1. What does the workflow do?
+2. What should it be called?
+3. Does it need external services?
+
+The pipeline phases (Profile → Design → Confirm → Test → Deploy) exist precisely to prevent premature action.
 
 ---
 
@@ -40,9 +74,58 @@ Building or developing? **CLI.** Querying or operating the cluster? **MCP tools.
 | Trigger workflow run | MCP | `wf_run` |
 | View logs / pods / events / jobs | MCP | `wf_logs`, `wf_pods`, `wf_events`, `wf_jobs` |
 | Cluster health and security audit | MCP | `health_*`, `audit_*` |
-| Namespace management | MCP | `ns_*` |
+| Enclave management | MCP | `enclave_*` |
 | Install MCP server | Helm | `helm install` |
-| Workflow needs backing services? | MCP | Check `exo_status` first |
+| Workflow needs backing services? | MCP | Check `enclave_info` exo_services |
+
+---
+
+## MCP Authentication
+
+The MCP server supports three authentication paths. Auth mode determines
+deployer provenance -- OIDC paths record who deployed; bearer-token does not.
+
+| Auth Mode | Client | Deployer Identity? | Login |
+|-----------|--------|-------------------|-------|
+| CLI OIDC | `tntc` CLI | Yes (email, subject) | `tntc login --env <env>` |
+| Claude Code OAuth | Claude Code (`.mcp.json`) | Yes (email, subject) | Browser popup (automatic) |
+| Bearer-token | Any HTTP client | No -- anonymous | Token file, no login |
+
+**CLI OIDC flow** (device-code grant):
+
+1. Run `tntc whoami --env <env>` to check authentication status
+2. If not authenticated, run `tntc login --env <env>` (browser-based SSO flow)
+3. OIDC tokens last 12 hours -- re-authentication is infrequent
+4. If a 401/403 occurs mid-session, the token has expired -- re-run `tntc login`
+
+**Claude Code OAuth flow** (authorization-code + PKCE):
+
+Claude Code authenticates to the MCP server via OAuth 2.0. The server
+advertises its authorization server automatically. Configure `.mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "tentacular-mcp": {
+      "type": "http",
+      "url": "http://<mcp-endpoint>/mcp",
+      "oauth": { "clientId": "tentacular-mcp" }
+    }
+  }
+}
+```
+
+On first connection, Claude Code opens a browser for Keycloak login. The
+resulting JWT carries the same OIDC identity as `tntc login` -- namespaces
+and tentacles created via Claude Code have proper ownership annotations.
+
+**Bearer-token mode** bypasses all authorization checks. Resources created
+via bearer-token have no owner and cannot be managed by OIDC-authenticated
+callers. Use bearer-token only for admin operations.
+
+Skipping login on an OIDC-enabled server causes all MCP tool calls to fail
+with authentication errors. See `references/authorization.md` for the
+permission model.
 
 ---
 
@@ -52,8 +135,8 @@ Building or developing? **CLI.** Querying or operating the cluster? **MCP tools.
 
 | Tool | Description |
 |------|-------------|
-| `ns_get` | Get namespace details, quota, limit range |
-| `ns_list` | List managed namespaces |
+| `enclave_info` | Get enclave details: members, owner, exo status, quota |
+| `enclave_list` | List enclaves the caller has access to |
 | `wf_list` | List deployed workflows |
 | `wf_describe` | Describe a single workflow |
 | `wf_status` | Get resource status for a deployment |
@@ -62,40 +145,32 @@ Building or developing? **CLI.** Querying or operating the cluster? **MCP tools.
 | `wf_events` | List namespace events |
 | `wf_jobs` | List Jobs and CronJobs |
 | `wf_health` | Single workflow G/A/R health |
-| `wf_health_ns` | Namespace-wide G/A/R health |
+| `wf_health_ns` | Enclave-wide G/A/R health |
 | `cluster_preflight` | Run preflight checks |
 | `cluster_profile` | Profile cluster capabilities |
 | `health_nodes` | Node readiness and capacity |
-| `health_ns_usage` | Namespace resource utilization |
+| `health_ns_usage` | Enclave resource utilization |
 | `health_cluster_summary` | Cluster-wide resource summary |
 | `audit_rbac` | Audit RBAC findings |
 | `audit_netpol` | Audit network policies |
 | `audit_psa` | Audit Pod Security Admission |
-| `gvisor_check` | Check gVisor availability |
-| `exo_status` | Exoskeleton service status |
-| `exo_registration` | Workflow exo registration details |
-| `exo_list` | List all exo registrations |
 | `proxy_status` | Module proxy readiness |
-| `permissions_get` | Get owner, group, and mode for a workflow |
-| `ns_permissions_get` | Get owner, group, and mode for a namespace |
 
 ### Write Tools (create or modify resources)
 
 | Tool | Description |
 |------|-------------|
-| `ns_create` | Create namespace with policies, quotas, RBAC |
-| `ns_update` | Update namespace labels, annotations, quota |
+| `enclave_provision` | Create enclave: namespace + exo + membership + RBAC + quota |
+| `enclave_sync` | Update enclave membership, owner, channel name, or status |
 | `wf_apply` | Apply K8s manifests as a named deployment |
 | `wf_run` | Trigger a workflow execution |
 | `wf_restart` | Rollout restart a deployment |
-| `permissions_set` | Set group or mode for a workflow (owner-only) |
-| `ns_permissions_set` | Set group or mode for a namespace (owner-only) |
 
 ### Destructive Tools (data loss possible -- confirm with user)
 
 | Tool | Description |
 |------|-------------|
-| `ns_delete` | Delete a managed namespace and all contents |
+| `enclave_deprovision` | Delete enclave and all contents: tentacles, exo data, namespace |
 | `wf_remove` | Remove all resources for a deployment |
 
 ---
@@ -182,7 +257,7 @@ proceeding.
 
 3. **What external dependencies does it need?**
    List every API, database, queue, storage.
-   Check `exo_status` for managed services.
+   Check `cluster_profile` exo_services for managed services.
 
 4. **What is the data flow?**
    For each node, define: Input -> Action -> Output -> Edge.
@@ -288,11 +363,10 @@ Read `references/architecture.md` when:
 
 ## MCP Tools
 
-34 tools organized into 12 groups: namespace management,
-workflow lifecycle, execution, discovery, observability, health, cluster
-ops, audit, exoskeleton, permissions, deploy, and module proxy. Use the safety
-classification table above for risk assessment and `tools/list` for
-parameter schemas.
+27 tools organized into 10 groups: enclave management, workflow lifecycle,
+execution, discovery, observability, health, cluster ops, cluster health,
+audit, and module proxy. Use the safety classification table above for risk
+assessment and `tools/list` for parameter schemas.
 
 Read `references/mcp-tools.md` when:
 - Need tool behavior details beyond the safety table
@@ -333,26 +407,28 @@ Read `references/contract-model.md` when:
 - Working with exoskeleton services
 - Configuring SSO/auth for deploy
 
-## Exoskeleton Dependency Code Patterns
+## Enclaves
 
-Use `ctx.dependency("name")` to access managed services. Use raw
-`fetch()` for RustFS — do NOT import S3 client libraries. All values
-from `ctx.dependency()` are strings.
+An enclave is the primary organizational unit: a Slack channel + Kubernetes
+namespace + exoskeleton services + team membership in one governed space. All
+tentacles live inside an enclave. Use `enclave_*` tools to manage enclaves.
 
-Read `references/exoskeleton-patterns.md` when:
-- Writing node code that accesses RustFS, PostgreSQL, Slack, or Anthropic
-- Declaring contract dependencies in workflow.yaml
-- Debugging connection issues with managed services
+Read `references/enclaves.md` when:
+- Provisioning or deprovisioning an enclave (`enclave_provision`, `enclave_deprovision`)
+- Managing members, ownership, or status (`enclave_sync`)
+- Choosing a quota preset (small / medium / large)
+- Troubleshooting access denied errors in an enclave context
 
 ## Authorization
 
-Tentacles use POSIX-like owner/group/mode permissions enforced at the
-MCP layer. Namespaces are directories; tentacles are files.
+Tentacles use POSIX-like owner/member/other permissions enforced at the
+MCP layer. Enclaves are directories; tentacles are files. "Group" means
+enclave member — resolved from the enclave membership list, not IdP groups.
 
 Read `references/authorization.md` when:
-- Deploying with `--group` or `--share` flags
-- Managing permissions (`permissions_get`, `permissions_set`, `chmod`, `chgrp`)
+- Deploying with `--mode` or `--enclave` flags
 - Troubleshooting access denied errors
+- Understanding the CheckEnclave evaluator path and permission presets
 
 ## Scaffold Lifecycle
 
@@ -367,6 +443,26 @@ Read `references/scaffold-lifecycle.md` when:
 - Extracting a scaffold from a working tentacle
 - Understanding workspace layout (`~/tentacles/`, `~/.tentacular/`)
 
+## Sidecars
+
+Workflows can declare sidecar containers for native tools (ffmpeg, headless browsers, ML models). Sidecars run in the same pod, communicate via `localhost:PORT`, and share a `/shared` volume. No engine changes needed — nodes call sidecars with `globalThis.fetch()`. **Not every native tool needs a sidecar** — check the decision rules before adding one.
+
+Read `references/sidecars.md` when:
+- Deciding whether a workflow needs a sidecar vs pure Deno, init container, or exoskeleton
+- Adding native binary capabilities (ffmpeg, Chromium, ImageMagick) to a workflow
+- Designing workflows that need shared file handoff between containers
+- Debugging sidecar readiness, port conflicts, or SecurityContext issues
+
+## Sidecar HTTP Hooks
+
+Wrap public Docker images with inline HTTP servers via `command:`/`args:`.
+Use public images — do not build custom tentacular sidecar images.
+
+Read `references/sidecar-hooks.md` when:
+- Wrapping a public image (ffmpeg, ImageMagick) with an HTTP interface
+- Choosing a scripting runtime (Python3, Perl, bash) for the wrapper
+- Checking image compatibility before deploying a sidecar
+
 ## Deployment and Operations
 
 Deployment flow: validate -> visualize -> test -> live test -> deploy ->
@@ -378,19 +474,6 @@ Read `references/deployment-ops.md` when:
 - Promoting between environments
 - Configuring environment settings
 - Running dependency preflight checks
-
-## The Kraken (Slack Bot)
-
-The Kraken is a Slack bot that provides a natural-language conversational
-interface to Tentacular. It uses the Claude Agent SDK in-process (no
-Docker containers) and connects to the MCP server for cluster operations.
-Each Slack user authenticates via OIDC device auth flow -- no shared
-bearer token.
-
-Read `references/thekraken.md` when:
-- Understanding The Kraken's architecture and deployment model
-- Configuring the Slack bot, OIDC authentication, or MCP server connection
-- Debugging agent execution, thread support, or scheduled tasks
 
 ---
 
@@ -409,8 +492,9 @@ Read `references/thekraken.md` when:
 | `references/workflow-spec.md` | workflow.yaml schema and triggers |
 | `references/contract-model.md` | Contract deps, exoskeleton, SSO |
 | `references/deployment-ops.md` | Deploy flow, promotion, env config |
-| `references/authorization.md` | Permission model, presets, CLI/MCP tools |
+| `references/enclaves.md` | Enclave model, lifecycle, tools, permission presets, common workflows |
+| `references/authorization.md` | Permission model, presets, CLI/MCP tools, CheckEnclave/CheckTentacle paths |
 | `references/scaffold-lifecycle.md` | Scaffold lifecycle, CLI reference, extraction heuristics |
+| `references/sidecars.md` | Sidecar schema, communication patterns, security model, troubleshooting |
+| `references/sidecar-hooks.md` | Public image HTTP hook pattern, wrapper templates, image compatibility |
 | `references/error-recovery.md` | Error playbooks and triage |
-| `references/exoskeleton-patterns.md` | Code patterns for rustfs, postgres, Slack, Anthropic deps |
-| `references/thekraken.md` | The Kraken Slack bot architecture and deployment |

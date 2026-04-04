@@ -111,10 +111,13 @@ describe('health handler — /healthz', () => {
     handler(req, res as unknown as http.ServerResponse);
 
     expect(res.statusCode).toBe(200);
-    expect(JSON.parse(res.body)).toEqual({ status: 'ok' });
+    expect(JSON.parse(res.body)).toMatchObject({
+      status: 'ok',
+      slackConnected: true,
+    });
   });
 
-  it('returns 503 {"status":"disconnected"} when Slack is not connected', () => {
+  it('returns 503 with reason "disconnected" when Slack is not connected', () => {
     setSlackConnected(false);
     const handler = captureHandler();
     const { req, res } = makeReqRes('GET', '/healthz');
@@ -122,7 +125,11 @@ describe('health handler — /healthz', () => {
     handler(req, res as unknown as http.ServerResponse);
 
     expect(res.statusCode).toBe(503);
-    expect(JSON.parse(res.body)).toEqual({ status: 'disconnected' });
+    expect(JSON.parse(res.body)).toMatchObject({
+      status: 'unhealthy',
+      slackConnected: false,
+      reason: 'disconnected',
+    });
   });
 
   it('sets Content-Type: application/json on 200', () => {

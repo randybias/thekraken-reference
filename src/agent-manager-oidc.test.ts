@@ -108,22 +108,24 @@ describe('runAgent — tentacular MCP with userToken', () => {
     expect(opts.mcpServers.tentacular.url).toBe('http://tentacular-mcp:8080');
   });
 
-  it('omits tentacular MCP when userToken is absent', async () => {
+  it('registers tentacular MCP without auth when userToken is absent', async () => {
     const input: AgentInput = { ...baseInput }; // no userToken
 
     await runAgent(testGroup, input, () => {});
 
     const opts = mockQuery.mock.calls[0][0].options;
-    expect(opts.mcpServers).not.toHaveProperty('tentacular');
+    expect(opts.mcpServers).toHaveProperty('tentacular');
+    expect(opts.mcpServers.tentacular).not.toHaveProperty('headers');
   });
 
-  it('omits tentacular MCP when userToken is empty string', async () => {
+  it('registers tentacular MCP without auth when userToken is empty string', async () => {
     const input: AgentInput = { ...baseInput, userToken: '' };
 
     await runAgent(testGroup, input, () => {});
 
     const opts = mockQuery.mock.calls[0][0].options;
-    expect(opts.mcpServers).not.toHaveProperty('tentacular');
+    expect(opts.mcpServers).toHaveProperty('tentacular');
+    expect(opts.mcpServers.tentacular).not.toHaveProperty('headers');
   });
 });
 
@@ -154,9 +156,8 @@ describe('runAgent — no static TENTACULAR_MCP_TOKEN', () => {
     await runAgent(testGroup, input, () => {});
 
     const opts = mockQuery.mock.calls[0][0].options;
-    // tentacular MCP must be absent when no userToken
-    expect(opts.mcpServers).not.toHaveProperty('tentacular');
-    // And if somehow present, it must not contain the static token
+    // tentacular MCP is present but must not use the static token
+    expect(opts.mcpServers).toHaveProperty('tentacular');
     if (opts.mcpServers.tentacular) {
       const authHeader =
         (opts.mcpServers.tentacular as { headers?: Record<string, string> })
