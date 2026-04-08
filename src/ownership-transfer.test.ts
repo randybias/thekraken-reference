@@ -13,7 +13,12 @@ describe('formatOwnershipTransferReport', () => {
   it('reports single transfer', () => {
     const report = formatOwnershipTransferReport({
       transfers: [
-        { tentacle_name: 'wf1', from_owner: 'alice@example.com', to_owner: 'owner@example.com', success: true },
+        {
+          tentacle_name: 'wf1',
+          from_owner: 'alice@example.com',
+          to_owner: 'owner@example.com',
+          success: true,
+        },
       ],
     });
     expect(report).toContain('1 tentacle');
@@ -24,9 +29,24 @@ describe('formatOwnershipTransferReport', () => {
   it('reports multiple transfers', () => {
     const report = formatOwnershipTransferReport({
       transfers: [
-        { tentacle_name: 'wf1', from_owner: 'alice@example.com', to_owner: 'owner@example.com', success: true },
-        { tentacle_name: 'wf2', from_owner: 'alice@example.com', to_owner: 'owner@example.com', success: true },
-        { tentacle_name: 'wf3', from_owner: 'bob@example.com', to_owner: 'owner@example.com', success: true },
+        {
+          tentacle_name: 'wf1',
+          from_owner: 'alice@example.com',
+          to_owner: 'owner@example.com',
+          success: true,
+        },
+        {
+          tentacle_name: 'wf2',
+          from_owner: 'alice@example.com',
+          to_owner: 'owner@example.com',
+          success: true,
+        },
+        {
+          tentacle_name: 'wf3',
+          from_owner: 'bob@example.com',
+          to_owner: 'owner@example.com',
+          success: true,
+        },
       ],
     });
     expect(report).toContain('3 tentacles');
@@ -35,9 +55,25 @@ describe('formatOwnershipTransferReport', () => {
   it('reports failed transfers', () => {
     const report = formatOwnershipTransferReport({
       transfers: [
-        { tentacle_name: 'wf1', from_owner: 'alice@example.com', to_owner: 'owner@example.com', success: true },
-        { tentacle_name: 'wf2', from_owner: 'alice@example.com', to_owner: 'owner@example.com', success: true },
-        { tentacle_name: 'wf3', from_owner: 'alice@example.com', to_owner: 'owner@example.com', success: false, error: 'conflict' },
+        {
+          tentacle_name: 'wf1',
+          from_owner: 'alice@example.com',
+          to_owner: 'owner@example.com',
+          success: true,
+        },
+        {
+          tentacle_name: 'wf2',
+          from_owner: 'alice@example.com',
+          to_owner: 'owner@example.com',
+          success: true,
+        },
+        {
+          tentacle_name: 'wf3',
+          from_owner: 'alice@example.com',
+          to_owner: 'owner@example.com',
+          success: false,
+          error: 'conflict',
+        },
       ],
     });
     expect(report).toContain('2 tentacle');
@@ -48,8 +84,18 @@ describe('formatOwnershipTransferReport', () => {
   it('counts successes from transfer array', () => {
     const report = formatOwnershipTransferReport({
       transfers: [
-        { tentacle_name: 'wf1', from_owner: 'alice@example.com', to_owner: 'owner@example.com', success: true },
-        { tentacle_name: 'wf2', from_owner: 'alice@example.com', to_owner: 'owner@example.com', success: true },
+        {
+          tentacle_name: 'wf1',
+          from_owner: 'alice@example.com',
+          to_owner: 'owner@example.com',
+          success: true,
+        },
+        {
+          tentacle_name: 'wf2',
+          from_owner: 'alice@example.com',
+          to_owner: 'owner@example.com',
+          success: true,
+        },
       ],
     });
     expect(report).toContain('2 tentacle');
@@ -58,8 +104,18 @@ describe('formatOwnershipTransferReport', () => {
   it('never mentions jargon', () => {
     const report = formatOwnershipTransferReport({
       transfers: [
-        { tentacle_name: 'wf1', from_owner: 'alice@example.com', to_owner: 'owner@example.com', success: true },
-        { tentacle_name: 'wf2', from_owner: 'alice@example.com', to_owner: 'owner@example.com', success: true },
+        {
+          tentacle_name: 'wf1',
+          from_owner: 'alice@example.com',
+          to_owner: 'owner@example.com',
+          success: true,
+        },
+        {
+          tentacle_name: 'wf2',
+          from_owner: 'alice@example.com',
+          to_owner: 'owner@example.com',
+          success: true,
+        },
       ],
     });
     expect(report).not.toMatch(/annotation|Kubernetes|deployment|namespace/i);
@@ -77,8 +133,18 @@ describe('buildRemovalMessage', () => {
   it('includes transfer report when transfers occurred', () => {
     const msg = buildRemovalMessage('alice@example.com', {
       transfers: [
-        { tentacle_name: 'wf1', from_owner: 'alice@example.com', to_owner: 'owner@example.com', success: true },
-        { tentacle_name: 'wf2', from_owner: 'alice@example.com', to_owner: 'owner@example.com', success: true },
+        {
+          tentacle_name: 'wf1',
+          from_owner: 'alice@example.com',
+          to_owner: 'owner@example.com',
+          success: true,
+        },
+        {
+          tentacle_name: 'wf2',
+          from_owner: 'alice@example.com',
+          to_owner: 'owner@example.com',
+          success: true,
+        },
       ],
     });
     expect(msg).toContain('alice@example.com');

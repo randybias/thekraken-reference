@@ -236,7 +236,10 @@ describe('natural language command recognition', () => {
         })
         .mockResolvedValueOnce({}),
     });
-    const result = await handleCommand('<@U_BOT> make <@U_ALICE> a member', ctx);
+    const result = await handleCommand(
+      '<@U_BOT> make <@U_ALICE> a member',
+      ctx,
+    );
     expect(result).toBe(true);
     expect(ctx.mcpCall).toHaveBeenCalledWith('enclave_sync', {
       name: 'test-enclave',
@@ -261,7 +264,8 @@ describe('natural language command recognition', () => {
 
 // Spec: owner-commands - jargon-free responses
 describe('command responses use plain language', () => {
-  const JARGON_PATTERN = /POSIX|mode bits|rwx|annotations?|Kubernetes|namespace/i;
+  const JARGON_PATTERN =
+    /POSIX|mode bits|rwx|annotations?|Kubernetes|namespace/i;
 
   it('add member response does not contain jargon', async () => {
     const ctx = makeCtx({
@@ -276,7 +280,8 @@ describe('command responses use plain language', () => {
         .mockResolvedValueOnce({}),
     });
     await handleCommand('<@U_BOT> add <@U_ALICE> as member', ctx);
-    const msg = (ctx.sendMessage as ReturnType<typeof vi.fn>).mock.calls[0]?.[0] as string;
+    const msg = (ctx.sendMessage as ReturnType<typeof vi.fn>).mock
+      .calls[0]?.[0] as string;
     if (msg) expect(msg).not.toMatch(JARGON_PATTERN);
   });
 
@@ -293,7 +298,8 @@ describe('command responses use plain language', () => {
         .mockResolvedValueOnce({ transfer_count: 0 }),
     });
     await handleCommand('<@U_BOT> remove <@U_ALICE>', ctx);
-    const msg = (ctx.sendMessage as ReturnType<typeof vi.fn>).mock.calls[0]?.[0] as string;
+    const msg = (ctx.sendMessage as ReturnType<typeof vi.fn>).mock
+      .calls[0]?.[0] as string;
     if (msg) expect(msg).not.toMatch(JARGON_PATTERN);
   });
 
@@ -305,14 +311,16 @@ describe('command responses use plain language', () => {
         .mockResolvedValueOnce({}),
     });
     await handleCommand('<@U_BOT> set mode private', ctx);
-    const msg = (ctx.sendMessage as ReturnType<typeof vi.fn>).mock.calls[0]?.[0] as string;
+    const msg = (ctx.sendMessage as ReturnType<typeof vi.fn>).mock
+      .calls[0]?.[0] as string;
     if (msg) expect(msg).not.toMatch(JARGON_PATTERN);
   });
 
   it('permission denied responses do not contain jargon', async () => {
     const ctx = makeCtx({ senderEmail: 'alice@example.com' });
     await handleCommand('<@U_BOT> add <@U_BOB> as member', ctx);
-    const msg = (ctx.sendMessage as ReturnType<typeof vi.fn>).mock.calls[0]?.[0] as string;
+    const msg = (ctx.sendMessage as ReturnType<typeof vi.fn>).mock
+      .calls[0]?.[0] as string;
     if (msg) expect(msg).not.toMatch(JARGON_PATTERN);
   });
 });

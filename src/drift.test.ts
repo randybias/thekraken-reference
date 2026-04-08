@@ -213,10 +213,18 @@ describe('startDriftDetection', () => {
   it('continues with other enclaves when MCP enclave_sync fails', async () => {
     // Spec: drift-detection - MCP call failure scenario
     const enclave1 = makeEnclaves([
-      { name: 'enclave-mcp-fail', channelId: 'CF1', members: ['alice@example.com'] },
+      {
+        name: 'enclave-mcp-fail',
+        channelId: 'CF1',
+        members: ['alice@example.com'],
+      },
     ])[0];
     const enclave2 = makeEnclaves([
-      { name: 'enclave-mcp-ok', channelId: 'CF2', members: ['bob@example.com'] },
+      {
+        name: 'enclave-mcp-ok',
+        channelId: 'CF2',
+        members: ['bob@example.com'],
+      },
     ])[0];
 
     const getEnclaves = vi.fn().mockResolvedValue([enclave1, enclave2]);
@@ -225,13 +233,15 @@ describe('startDriftDetection', () => {
     const resolveEmail = vi.fn().mockResolvedValue(undefined);
 
     let callCount = 0;
-    const mcpCall = vi.fn().mockImplementation(async (_tool: string, params: { name?: string }) => {
-      callCount++;
-      if (params.name === 'enclave-mcp-fail') {
-        throw new Error('MCP server error');
-      }
-      return {};
-    });
+    const mcpCall = vi
+      .fn()
+      .mockImplementation(async (_tool: string, params: { name?: string }) => {
+        callCount++;
+        if (params.name === 'enclave-mcp-fail') {
+          throw new Error('MCP server error');
+        }
+        return {};
+      });
 
     const drift = startDriftDetection(
       { intervalMs: 1000, maxChannelsPerCycle: 5 },
@@ -245,12 +255,10 @@ describe('startDriftDetection', () => {
     drift.stop();
 
     // enclave-mcp-ok's enclave_sync should still be attempted
-    const okCalls = mcpCall.mock.calls.filter(
-      (c: unknown[]) => {
-        const params = c[1] as Record<string, unknown>;
-        return params.name === 'enclave-mcp-ok';
-      },
-    );
+    const okCalls = mcpCall.mock.calls.filter((c: unknown[]) => {
+      const params = c[1] as Record<string, unknown>;
+      return params.name === 'enclave-mcp-ok';
+    });
     // If alice/bob are resolved to undefined, no MCP calls are made (no match)
     // Key check: process did NOT crash/throw
     expect(callCount).toBeGreaterThanOrEqual(0);
@@ -261,9 +269,9 @@ describe('startDriftDetection', () => {
     // Drift detection must never post messages to channels
     const sendSlackMessage = vi.fn();
     const mcpCall = vi.fn().mockResolvedValue({});
-    const getEnclaves = vi.fn().mockResolvedValue(
-      makeEnclaves([{ members: ['alice@example.com'] }]),
-    );
+    const getEnclaves = vi
+      .fn()
+      .mockResolvedValue(makeEnclaves([{ members: ['alice@example.com'] }]));
     const getSlackMembers = vi.fn().mockResolvedValue([]);
     const resolveEmail = vi.fn().mockResolvedValue(undefined);
 
