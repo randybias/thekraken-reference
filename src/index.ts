@@ -58,6 +58,21 @@ import {
 import { getUserToken } from './db.js';
 import { Channel, NewMessage, RegisteredGroup } from './types.js';
 import { logger } from './logger.js';
+import {
+  checkAccess,
+  classifyOperation,
+  invalidateAuthzCache,
+} from './authz.js';
+import { handleChannelEvent } from './channel-events.js';
+import { handleCommand } from './commands/router.js';
+import { startDriftDetection } from './drift.js';
+import {
+  AUTHZ_ENABLED,
+  TENTACULAR_MCP_URL,
+  DRIFT_DETECTION_INTERVAL_MS,
+  DRIFT_MAX_CHANNELS_PER_CYCLE,
+} from './config.js';
+import type { SlackChannel } from './channels/slack.js';
 
 // Re-export for backwards compatibility during refactor
 export { escapeXml, formatMessages } from './router.js';
@@ -76,6 +91,48 @@ let messageLoopRunning = false;
 
 const channels: Channel[] = [];
 const queue = new GroupQueue();
+
+/**
+ * Make a direct MCP call using the user's token (or bot token as fallback).
+ * Used for authz checks, commands, and channel event handling.
+ */
+async function mcpCall(
+  tool: string,
+  params: Record<string, unknown>,
+  userToken?: string,
+): Promise<unknown> {
+  if (!TENTACULAR_MCP_URL) {
+    throw new Error('TENTACULAR_MCP_URL not configured');
+  }
+
+  const response = await fetch(TENTACULAR_MCP_URL, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(userToken ? { Authorization: `Bearer ${userToken}` } : {}),
+    },
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      method: 'tools/call',
+      params: { name: tool, arguments: params },
+      id: crypto.randomUUID(),
+    }),
+  });
+
+  const json = (await response.json()) as {
+    error?: { message: string };
+    result?: { content?: Array<{ text: string }> };
+  };
+
+  if (json.error) throw new Error(json.error.message);
+  const text = json.result?.content?.[0]?.text;
+  if (!text) return {};
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
+}
 
 function loadState(): void {
   lastTimestamp = getRouterState('last_timestamp') || '';
@@ -431,6 +488,63 @@ async function processGroupMessages(slotKey: string): Promise<boolean> {
     userContext = parts.join('\n');
   }
 
+  // --- Command detection (before authz — commands handle their own auth guards) ---
+  // Find the latest user message to check for @kraken commands.
+  const latestUserMsg = missedMessages
+    .slice()
+    .reverse()
+    .find((m: NewMessage) => !m.is_from_me && !m.is_bot_message);
+  if (latestUserMsg && userEmail) {
+    const userMcpCall = (tool: string, params: Record<string, unknown>) =>
+      mcpCall(tool, params, userToken);
+
+    const commandHandled = await handleCommand(latestUserMsg.content, {
+      chatJid,
+      threadTs: replyThreadTs,
+      senderEmail: userEmail,
+      senderSlackId: slackUserId ?? 'unknown',
+      enclaveName: group.name,
+      mcpCall: userMcpCall,
+      sendMessage: (text) => channel.sendMessage(chatJid, text, replyThreadTs),
+      resolveEmail: (uid) =>
+        channel.resolveUserEmail?.(uid) ?? Promise.resolve(undefined),
+      invalidateCache: invalidateAuthzCache,
+    });
+
+    if (commandHandled) {
+      lastAgentTimestamp[cursorKey] =
+        missedMessages[missedMessages.length - 1].timestamp;
+      saveState();
+      return true;
+    }
+  }
+  // --- End command detection ---
+
+  // --- Authz check ---
+  // Check if the user has permission to send messages to the agent.
+  if (AUTHZ_ENABLED && userEmail && TENTACULAR_MCP_URL) {
+    const userMcpCall = (tool: string, params: Record<string, unknown>) =>
+      mcpCall(tool, params, userToken);
+
+    const messageText = latestUserMsg?.content ?? '';
+    const operation = classifyOperation(messageText);
+
+    const decision = await checkAccess(
+      userEmail,
+      group.name,
+      operation,
+      userMcpCall,
+    );
+    if (!decision.allowed) {
+      await channel.sendMessage(chatJid, decision.reason!, replyThreadTs);
+      lastAgentTimestamp[cursorKey] =
+        missedMessages[missedMessages.length - 1].timestamp;
+      saveState();
+      return true;
+    }
+  }
+  // --- End authz check ---
+
   const output = await runAgent(
     group,
     {
@@ -762,15 +876,25 @@ async function main(): Promise<void> {
   logger.info('Database initialized');
   loadState();
 
+  let driftStop: (() => void) | null = null;
+
   const shutdown = async (signal: string) => {
     logger.info({ signal }, 'Shutdown signal received');
     setSlackConnected(false);
+    driftStop?.();
     await queue.shutdown(10000);
     for (const ch of channels) await ch.disconnect();
     process.exit(0);
   };
   process.on('SIGTERM', () => shutdown('SIGTERM'));
   process.on('SIGINT', () => shutdown('SIGINT'));
+
+  // Track slackChannel for drift detection (assigned after connect)
+  let slackChannelRef: SlackChannel | null = null;
+
+  // Build a bound mcpCall for use without a user token (bot-level, for drift/channel events)
+  const botMcpCall = (tool: string, params: Record<string, unknown>) =>
+    mcpCall(tool, params, undefined);
 
   const channelOpts = {
     onMessage: (chatJid: string, msg: NewMessage) => {
@@ -815,9 +939,49 @@ async function main(): Promise<void> {
       channel?: string,
       isGroup?: boolean,
     ) => storeChatMetadata(chatJid, timestamp, name, channel, isGroup),
+    onChannelEvent: async (
+      event: import('./channel-events.js').ChannelEvent,
+    ) => {
+      if (!slackChannelRef) return;
+
+      // Find the registered group for this channel
+      const group = registeredGroups[event.channelId];
+      const enclaveName = group?.name;
+
+      const botUserId = slackChannelRef.getBotUserId();
+
+      // Build getEnclaveInfo for channel-events handler
+      const getEnclaveInfo = async (name: string) => {
+        try {
+          const result = (await botMcpCall('enclave_info', { name })) as {
+            owner?: string;
+            members?: string[];
+            status?: string;
+          };
+          if (!result?.owner) return undefined;
+          return {
+            owner: result.owner,
+            members: result.members ?? [],
+            status: result.status ?? 'active',
+          };
+        } catch {
+          return undefined;
+        }
+      };
+
+      await handleChannelEvent(
+        event,
+        enclaveName,
+        (userId) => slackChannelRef!.resolveUserEmail(userId),
+        botMcpCall,
+        botUserId ?? '',
+        getEnclaveInfo,
+      );
+    },
   };
 
   const slackChannel = createSlackChannel(channelOpts);
+  slackChannelRef = slackChannel;
   channels.push(slackChannel);
   await slackChannel.connect();
   setSlackConnected(true);
@@ -846,6 +1010,54 @@ async function main(): Promise<void> {
     );
   } catch (err) {
     logger.warn({ err }, 'Channel discovery failed (non-fatal)');
+  }
+
+  // Start drift detection if MCP is configured
+  if (TENTACULAR_MCP_URL) {
+    const drift = startDriftDetection(
+      {
+        intervalMs: DRIFT_DETECTION_INTERVAL_MS,
+        maxChannelsPerCycle: DRIFT_MAX_CHANNELS_PER_CYCLE,
+      },
+      async () => {
+        // List all active enclave-bound channels
+        try {
+          const result = (await botMcpCall('enclave_list', {})) as {
+            enclaves?: Array<{
+              name: string;
+              channel_id?: string;
+              owner?: string;
+              members?: string[];
+              status?: string;
+            }>;
+          };
+          const enclaves = result?.enclaves ?? [];
+          return enclaves
+            .filter((e) => e.channel_id)
+            .map((e) => ({
+              name: e.name,
+              channelId: e.channel_id!,
+              owner: e.owner ?? '',
+              members: e.members ?? [],
+              status: e.status ?? 'active',
+            }));
+        } catch (err) {
+          logger.warn({ err }, 'drift: failed to list enclaves');
+          return [];
+        }
+      },
+      async (channelId) => {
+        // Get Slack channel members
+        if (!slackChannelRef) return [];
+        return slackChannelRef.listChannelMembers(channelId);
+      },
+      async (userId) => {
+        if (!slackChannelRef) return undefined;
+        return slackChannelRef.resolveUserEmail(userId);
+      },
+      botMcpCall,
+    );
+    driftStop = drift.stop;
   }
 
   startSchedulerLoop({

@@ -57,3 +57,20 @@ export const TRIGGER_PATTERN = new RegExp(
 // Uses system timezone by default
 export const TIMEZONE =
   process.env.TZ || Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+// Authz / enclave lifecycle config
+export const AUTHZ_ENABLED = process.env.AUTHZ_ENABLED !== 'false'; // default: true
+export const AUTHZ_CACHE_TTL_MS = parseInt(
+  process.env.AUTHZ_CACHE_TTL_MS || '60000',
+  10,
+);
+
+// Drift detection config
+export const DRIFT_DETECTION_INTERVAL_MS = parseInt(
+  process.env.DRIFT_DETECTION_INTERVAL_MS || '300000',
+  10,
+); // default: 5 minutes
+export const DRIFT_MAX_CHANNELS_PER_CYCLE = parseInt(
+  process.env.DRIFT_MAX_CHANNELS_PER_CYCLE || '5',
+  10,
+);
