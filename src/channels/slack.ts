@@ -17,6 +17,9 @@ import { readEnvFile } from '../env.js';
 import { logger } from '../logger.js';
 import { storeOutboundMessage } from '../db.js';
 import { NewMessage, OnChatMetadata, OnInboundMessage } from '../types.js';
+import type { ChannelEvent, OnChannelEvent } from '../channel-events.js';
+
+export type { ChannelEvent, OnChannelEvent };
 
 export interface SlackChannelOpts {
   onMessage: OnInboundMessage;
@@ -24,6 +27,8 @@ export interface SlackChannelOpts {
   knownChannelIds?: string[];
   /** Bolt CustomRoute for /healthz — provided in HTTP mode, omit in socket mode. */
   healthRoute?: CustomRoute;
+  /** Optional handler for channel lifecycle events (join/leave/archive/rename). */
+  onChannelEvent?: OnChannelEvent;
 }
 
 export interface SlackChannel {
@@ -50,6 +55,10 @@ export interface SlackChannel {
   >;
   /** Resolve a Slack user ID to their email address. */
   resolveUserEmail(userId: string): Promise<string | undefined>;
+  /** List all member user IDs in a channel (for drift detection). */
+  listChannelMembers(channelId: string): Promise<string[]>;
+  /** Expose the bot user ID (set after connect). */
+  getBotUserId(): string | undefined;
 }
 
 function jidFromChannelId(channelId: string): string {
@@ -204,6 +213,84 @@ export function createSlackChannel(opts: SlackChannelOpts): SlackChannel {
     await processSlackMessage(msg.channel, msg);
   });
 
+  // --- Channel lifecycle event handlers ---
+
+  app.event('member_joined_channel', async ({ event }) => {
+    touchEvent();
+    if (!opts.onChannelEvent) return;
+    await opts
+      .onChannelEvent({
+        type: 'member_joined',
+        channelId: event.channel,
+        userId: event.user,
+      })
+      .catch((err) => {
+        logger.warn(
+          { err, channelId: event.channel },
+          'slack: member_joined_channel handler error',
+        );
+      });
+  });
+
+  app.event('member_left_channel', async ({ event }) => {
+    touchEvent();
+    if (!opts.onChannelEvent) return;
+    await opts
+      .onChannelEvent({
+        type: 'member_left',
+        channelId: event.channel,
+        userId: event.user,
+      })
+      .catch((err) => {
+        logger.warn(
+          { err, channelId: event.channel },
+          'slack: member_left_channel handler error',
+        );
+      });
+  });
+
+  app.event('channel_archive', async ({ event }) => {
+    touchEvent();
+    if (!opts.onChannelEvent) return;
+    await opts
+      .onChannelEvent({
+        type: 'channel_archive',
+        channelId: event.channel,
+      })
+      .catch((err) => {
+        logger.warn(
+          { err, channelId: event.channel },
+          'slack: channel_archive handler error',
+        );
+      });
+  });
+
+  interface ChannelRenameEvent {
+    type: string;
+    channel: string | { id: string; name?: string };
+    name?: string;
+  }
+
+  app.event('channel_rename', async (args: { event: ChannelRenameEvent }) => {
+    const event = args.event;
+    touchEvent();
+    if (!opts.onChannelEvent) return;
+    // The rename event has the name in event.channel (as object with name) or in event.name
+    const newName =
+      typeof event.channel === 'object' ? event.channel.name : event.name;
+    const channelId =
+      typeof event.channel === 'object' ? event.channel.id : event.channel;
+    await opts
+      .onChannelEvent({
+        type: 'channel_rename',
+        channelId,
+        newName,
+      })
+      .catch((err) => {
+        logger.warn({ err, channelId }, 'slack: channel_rename handler error');
+      });
+  });
+
   // --- Public interface ---
 
   return {
@@ -290,6 +377,26 @@ export function createSlackChannel(opts: SlackChannelOpts): SlackChannel {
       } catch {
         return undefined;
       }
+    },
+
+    async listChannelMembers(channelId: string): Promise<string[]> {
+      try {
+        const result = await app.client.conversations.members({
+          channel: channelId,
+          limit: 200,
+        });
+        return (result.members ?? []) as string[];
+      } catch (err) {
+        logger.warn(
+          { channelId, err },
+          'slack: failed to list channel members',
+        );
+        throw err;
+      }
+    },
+
+    getBotUserId(): string | undefined {
+      return botUserId;
     },
 
     async disconnect() {
