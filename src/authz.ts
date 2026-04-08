@@ -19,8 +19,8 @@ export type Operation = 'read' | 'write' | 'execute';
 export interface EnclaveInfo {
   owner: string;
   members: string[];
-  mode: string;    // 9-char rwx string, e.g. "rwxrwxr-x"
-  status: string;  // "active" | "frozen"
+  mode: string; // 9-char rwx string, e.g. "rwxrwxr-x"
+  status: string; // "active" | "frozen"
   name: string;
 }
 
@@ -87,7 +87,10 @@ async function fetchEnclaveInfo(
     enclaveCache.set(enclaveName, { info, fetchedAt: Date.now() });
     return info;
   } catch (err) {
-    logger.debug({ enclaveName, err }, 'authz: enclave_info call failed — treating as non-enclave');
+    logger.debug(
+      { enclaveName, err },
+      'authz: enclave_info call failed — treating as non-enclave',
+    );
     return undefined;
   }
 }
@@ -96,8 +99,10 @@ async function fetchEnclaveInfo(
  * Resolve the user's role in the enclave.
  */
 function resolveRole(userEmail: string, info: EnclaveInfo): Role {
-  if (userEmail === info.owner) return 'owner';
-  if (info.members.includes(userEmail)) return 'member';
+  const normalizedEmail = userEmail.toLowerCase();
+  if (normalizedEmail === info.owner.toLowerCase()) return 'owner';
+  if (info.members.some((m) => m.toLowerCase() === normalizedEmail))
+    return 'member';
   return 'visitor';
 }
 
@@ -139,7 +144,7 @@ function buildDenialMessage(
       return "Members of this enclave don't have permission to run tasks. Ask the owner to change the access level.";
     }
     if (operation === 'write') {
-      return "Members of this enclave have read-only access. Ask the owner to change the access level.";
+      return 'Members of this enclave have read-only access. Ask the owner to change the access level.';
     }
     return "You don't have permission to perform this action. Ask the owner to adjust the access level.";
   }
@@ -174,8 +179,14 @@ export async function checkAccess(
   }
 
   // Frozen check for non-owners
-  if (info.status === 'frozen' && (operation === 'write' || operation === 'execute')) {
-    logger.info({ enclaveName, userEmail, role, operation }, 'authz: denied — enclave frozen');
+  if (
+    info.status === 'frozen' &&
+    (operation === 'write' || operation === 'execute')
+  ) {
+    logger.info(
+      { enclaveName, userEmail, role, operation },
+      'authz: denied — enclave frozen',
+    );
     return {
       allowed: false,
       role,
@@ -186,7 +197,10 @@ export async function checkAccess(
   const allowed = checkModeBit(info.mode, role, operation);
 
   if (!allowed) {
-    logger.info({ enclaveName, userEmail, role, operation, mode: info.mode }, 'authz: denied');
+    logger.info(
+      { enclaveName, userEmail, role, operation, mode: info.mode },
+      'authz: denied',
+    );
     return {
       allowed: false,
       role,
@@ -206,13 +220,24 @@ export function classifyOperation(text: string): Operation {
   const lower = text.toLowerCase();
 
   // Execute: running tentacles
-  if (/\b(run|trigger|execute|start|kick off|fire)\b/.test(lower)) return 'execute';
+  if (/\b(run|trigger|execute|start|kick off|fire)\b/.test(lower))
+    return 'execute';
 
   // Write: deployment, config, permission changes
-  if (/\b(deploy|create|delete|remove|destroy|configure|update|set|change|modify|add|install|uninstall|scale|restart)\b/.test(lower)) return 'write';
+  if (
+    /\b(deploy|create|delete|remove|destroy|configure|update|set|change|modify|add|install|uninstall|scale|restart)\b/.test(
+      lower,
+    )
+  )
+    return 'write';
 
   // Read: status, listing, info
-  if (/\b(list|show|get|describe|status|what|who|how|when|where|check|view|inspect|logs?|history)\b/.test(lower)) return 'read';
+  if (
+    /\b(list|show|get|describe|status|what|who|how|when|where|check|view|inspect|logs?|history)\b/.test(
+      lower,
+    )
+  )
+    return 'read';
 
   // Default to read for ambiguous messages
   return 'read';
@@ -224,7 +249,9 @@ export function classifyOperation(text: string): Operation {
  */
 export function extractEmailFromToken(token: string): string | undefined {
   try {
-    const payload = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString());
+    const payload = JSON.parse(
+      Buffer.from(token.split('.')[1], 'base64url').toString(),
+    );
     return payload.email as string | undefined;
   } catch {
     return undefined;

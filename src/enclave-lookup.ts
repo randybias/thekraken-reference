@@ -41,7 +41,9 @@ export async function resolveEnclaveForChannel(
 
   // Query MCP
   try {
-    const result = (await mcpCall('enclave_info', { channel_id: channelId })) as {
+    const result = (await mcpCall('enclave_info', {
+      channel_id: channelId,
+    })) as {
       name?: string;
       enclave_name?: string;
     };
@@ -55,7 +57,10 @@ export async function resolveEnclaveForChannel(
     });
     return name;
   } catch (err) {
-    logger.debug({ channelId, err }, 'enclave-lookup: channel not bound to enclave');
+    logger.debug(
+      { channelId, err },
+      'enclave-lookup: channel not bound to enclave',
+    );
     return undefined;
   }
 }

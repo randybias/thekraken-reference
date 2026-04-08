@@ -265,13 +265,14 @@ export function createSlackChannel(opts: SlackChannelOpts): SlackChannel {
       });
   });
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  app.event('channel_rename', async (args: any) => {
-    const event = args.event as {
-      type: string;
-      channel: string | { id: string; name?: string };
-      name?: string;
-    };
+  interface ChannelRenameEvent {
+    type: string;
+    channel: string | { id: string; name?: string };
+    name?: string;
+  }
+
+  app.event('channel_rename', async (args: { event: ChannelRenameEvent }) => {
+    const event = args.event;
     touchEvent();
     if (!opts.onChannelEvent) return;
     // The rename event has the name in event.channel (as object with name) or in event.name

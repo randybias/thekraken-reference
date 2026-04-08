@@ -37,9 +37,6 @@ const DEFAULT_CONFIG: DriftConfig = {
   maxChannelsPerCycle: 5,
 };
 
-// Round-robin offset for channel cycling
-let cycleOffset = 0;
-
 /**
  * Start the drift detection loop.
  * Returns a stop function for graceful shutdown.
@@ -53,6 +50,8 @@ export function startDriftDetection(
 ): { stop: () => void } {
   const cfg: DriftConfig = { ...DEFAULT_CONFIG, ...config };
 
+  // Round-robin offset for channel cycling (per-invocation state)
+  let cycleOffset = 0;
   let running = true;
   let timeoutHandle: ReturnType<typeof setTimeout> | null = null;
 
@@ -155,7 +154,7 @@ async function checkEnclave(
   const toRemove: string[] = [];
   for (const memberEmail of enclave.members) {
     // Never remove the owner
-    if (memberEmail === enclave.owner) {
+    if (memberEmail.toLowerCase() === enclave.owner.toLowerCase()) {
       if (!slackEmails.has(memberEmail)) {
         logger.warn(
           { enclave: enclave.name, owner: memberEmail },

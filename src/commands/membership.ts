@@ -5,11 +5,12 @@
  */
 
 import { logger } from '../logger.js';
-import { invalidateAuthzCache, getAuthzCache } from '../authz.js';
+import { invalidateAuthzCache } from '../authz.js';
 import { buildRemovalMessage } from '../ownership-transfer.js';
 import { extractSlackUserIds } from './router.js';
 import type { CommandContext } from './router.js';
 import type { EnclaveSyncResult } from '../ownership-transfer.js';
+import { getEnclaveOwner } from './helpers.js';
 
 /**
  * Resolve the first mentioned Slack user in the text to their email.
@@ -38,27 +39,6 @@ async function resolveMentionedUser(
 }
 
 /**
- * Get enclave owner from cache or MCP.
- */
-async function getEnclaveOwner(ctx: CommandContext): Promise<string | null> {
-  // Try cache first
-  const cached = getAuthzCache(ctx.enclaveName);
-  if (cached) return cached.info.owner;
-
-  // Fall back to MCP call
-  try {
-    const result = (await ctx.mcpCall('enclave_info', {
-      name: ctx.enclaveName,
-    })) as {
-      owner?: string;
-    };
-    return result?.owner ?? null;
-  } catch {
-    return null;
-  }
-}
-
-/**
  * Check if sender is the enclave owner.
  * Replies with error message if not.
  */
@@ -69,7 +49,7 @@ async function requireOwner(ctx: CommandContext): Promise<boolean> {
     return false;
   }
 
-  if (ctx.senderEmail !== owner) {
+  if (ctx.senderEmail.toLowerCase() !== owner.toLowerCase()) {
     await ctx.sendMessage('Only the enclave owner can add or remove members.');
     return false;
   }
@@ -131,7 +111,7 @@ export async function handleRemoveMember(
 
   // Don't allow removing the owner
   const owner = await getEnclaveOwner(ctx);
-  if (owner && user.email === owner) {
+  if (owner && user.email.toLowerCase() === owner.toLowerCase()) {
     await ctx.sendMessage(
       "The enclave owner can't be removed. Transfer ownership first.",
     );

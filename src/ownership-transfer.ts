@@ -7,9 +7,13 @@
 
 export interface EnclaveSyncResult {
   updated?: string[];
-  transfers?: Array<{ tentacle: string; from: string; to: string }>;
-  transfer_count?: number;
-  failed_transfers?: number;
+  transfers?: Array<{
+    tentacle_name: string;
+    from_owner: string;
+    to_owner: string;
+    success: boolean;
+    error?: string;
+  }>;
   [key: string]: unknown;
 }
 
@@ -17,17 +21,20 @@ export interface EnclaveSyncResult {
  * Format an ownership transfer report from enclave_sync response.
  * Returns an empty string if no transfers occurred.
  */
-export function formatOwnershipTransferReport(result: EnclaveSyncResult): string {
-  const count = result.transfer_count ?? result.transfers?.length ?? 0;
-  const failed = result.failed_transfers ?? 0;
+export function formatOwnershipTransferReport(
+  result: EnclaveSyncResult,
+): string {
+  const transfers = result.transfers ?? [];
+  if (transfers.length === 0) return '';
 
-  if (count === 0 && failed === 0) return '';
+  const succeeded = transfers.filter((t) => t.success).length;
+  const failed = transfers.filter((t) => !t.success).length;
 
   const parts: string[] = [];
 
-  if (count > 0) {
+  if (succeeded > 0) {
     parts.push(
-      `${count} tentacle${count === 1 ? '' : 's'} ${count === 1 ? 'was' : 'were'} transferred to the enclave owner.`,
+      `${succeeded} tentacle${succeeded === 1 ? '' : 's'} ${succeeded === 1 ? 'was' : 'were'} transferred to the enclave owner.`,
     );
   }
 

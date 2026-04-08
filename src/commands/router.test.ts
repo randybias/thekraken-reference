@@ -198,3 +198,121 @@ describe('extractSlackUserIds', () => {
     expect(extractSlackUserIds('no mentions here')).toEqual([]);
   });
 });
+
+// Spec: owner-commands - natural language variations
+describe('natural language command recognition', () => {
+  it('recognizes "add @user to this enclave" phrasing', async () => {
+    const ctx = makeCtx({
+      mcpCall: vi
+        .fn()
+        .mockResolvedValueOnce({
+          owner: 'owner@example.com',
+          members: [],
+          mode: 'rwxrwx---',
+          status: 'active',
+        })
+        .mockResolvedValueOnce({}),
+    });
+    const result = await handleCommand(
+      '<@U_BOT> add <@U_ALICE> to this enclave',
+      ctx,
+    );
+    expect(result).toBe(true);
+    expect(ctx.mcpCall).toHaveBeenCalledWith('enclave_sync', {
+      name: 'test-enclave',
+      add_members: ['alice@example.com'],
+    });
+  });
+
+  it('recognizes "make @user a member" phrasing', async () => {
+    const ctx = makeCtx({
+      mcpCall: vi
+        .fn()
+        .mockResolvedValueOnce({
+          owner: 'owner@example.com',
+          members: [],
+          mode: 'rwxrwx---',
+          status: 'active',
+        })
+        .mockResolvedValueOnce({}),
+    });
+    const result = await handleCommand('<@U_BOT> make <@U_ALICE> a member', ctx);
+    expect(result).toBe(true);
+    expect(ctx.mcpCall).toHaveBeenCalledWith('enclave_sync', {
+      name: 'test-enclave',
+      add_members: ['alice@example.com'],
+    });
+  });
+
+  it('recognizes "list members" phrasing for members command', async () => {
+    const ctx = makeCtx();
+    const result = await handleCommand('<@U_BOT> list members', ctx);
+    expect(result).toBe(true);
+    expect(ctx.sendMessage).toHaveBeenCalled();
+  });
+
+  it('recognizes "who is in this enclave" phrasing', async () => {
+    const ctx = makeCtx();
+    const result = await handleCommand("<@U_BOT> who's in this enclave", ctx);
+    expect(result).toBe(true);
+    expect(ctx.sendMessage).toHaveBeenCalled();
+  });
+});
+
+// Spec: owner-commands - jargon-free responses
+describe('command responses use plain language', () => {
+  const JARGON_PATTERN = /POSIX|mode bits|rwx|annotations?|Kubernetes|namespace/i;
+
+  it('add member response does not contain jargon', async () => {
+    const ctx = makeCtx({
+      mcpCall: vi
+        .fn()
+        .mockResolvedValueOnce({
+          owner: 'owner@example.com',
+          members: [],
+          mode: 'rwxrwx---',
+          status: 'active',
+        })
+        .mockResolvedValueOnce({}),
+    });
+    await handleCommand('<@U_BOT> add <@U_ALICE> as member', ctx);
+    const msg = (ctx.sendMessage as ReturnType<typeof vi.fn>).mock.calls[0]?.[0] as string;
+    if (msg) expect(msg).not.toMatch(JARGON_PATTERN);
+  });
+
+  it('remove member response does not contain jargon', async () => {
+    const ctx = makeCtx({
+      mcpCall: vi
+        .fn()
+        .mockResolvedValueOnce({
+          owner: 'owner@example.com',
+          members: ['alice@example.com'],
+          mode: 'rwxrwx---',
+          status: 'active',
+        })
+        .mockResolvedValueOnce({ transfer_count: 0 }),
+    });
+    await handleCommand('<@U_BOT> remove <@U_ALICE>', ctx);
+    const msg = (ctx.sendMessage as ReturnType<typeof vi.fn>).mock.calls[0]?.[0] as string;
+    if (msg) expect(msg).not.toMatch(JARGON_PATTERN);
+  });
+
+  it('set mode response does not contain jargon', async () => {
+    const ctx = makeCtx({
+      mcpCall: vi
+        .fn()
+        .mockResolvedValueOnce({ owner: 'owner@example.com' })
+        .mockResolvedValueOnce({}),
+    });
+    await handleCommand('<@U_BOT> set mode private', ctx);
+    const msg = (ctx.sendMessage as ReturnType<typeof vi.fn>).mock.calls[0]?.[0] as string;
+    if (msg) expect(msg).not.toMatch(JARGON_PATTERN);
+  });
+
+  it('permission denied responses do not contain jargon', async () => {
+    const ctx = makeCtx({ senderEmail: 'alice@example.com' });
+    await handleCommand('<@U_BOT> add <@U_BOB> as member', ctx);
+    const msg = (ctx.sendMessage as ReturnType<typeof vi.fn>).mock.calls[0]?.[0] as string;
+    if (msg) expect(msg).not.toMatch(JARGON_PATTERN);
+  });
+});

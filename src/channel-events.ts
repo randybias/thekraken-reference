@@ -10,7 +10,10 @@
 
 import { logger } from './logger.js';
 import { invalidateAuthzCache } from './authz.js';
-import { formatOwnershipTransferReport } from './ownership-transfer.js';
+import {
+  formatOwnershipTransferReport,
+  type EnclaveSyncResult,
+} from './ownership-transfer.js';
 
 export type ChannelEventType =
   | 'member_joined'
@@ -26,14 +29,6 @@ export interface ChannelEvent {
 }
 
 export type OnChannelEvent = (event: ChannelEvent) => Promise<void>;
-
-export interface EnclaveSyncResult {
-  updated?: string[];
-  transfers?: Array<{ tentacle: string; from: string; to: string }>;
-  transfer_count?: number;
-  failed_transfers?: number;
-  [key: string]: unknown;
-}
 
 /**
  * Handle a channel lifecycle event.
@@ -145,7 +140,7 @@ async function handleMemberLeft(
     return;
   }
 
-  if (!info.members.includes(email)) {
+  if (!info.members.some((m) => m.toLowerCase() === email.toLowerCase())) {
     logger.debug(
       { enclaveName, email },
       'channel-events: leaving user is a visitor, no action',
@@ -166,7 +161,7 @@ async function handleMemberLeft(
       {
         enclaveName,
         email,
-        transfers: result.transfer_count ?? 0,
+        transfers: result.transfers?.length ?? 0,
         transferReport,
       },
       'channel-events: member removed on leave',

@@ -7,8 +7,9 @@
  */
 
 import { logger } from '../logger.js';
-import { invalidateAuthzCache, getAuthzCache } from '../authz.js';
+import { invalidateAuthzCache } from '../authz.js';
 import type { CommandContext } from './router.js';
+import { getEnclaveOwner } from './helpers.js';
 
 // Mode presets mapping preset name → 9-char rwx string
 const MODE_PRESETS: Record<string, string> = {
@@ -30,25 +31,6 @@ const MODE_DESCRIPTIONS: Record<string, string> = {
 
 function isValidRwxString(s: string): boolean {
   return /^[r-][w-][x-][r-][w-][x-][r-][w-][x-]$/.test(s);
-}
-
-/**
- * Get enclave owner from cache or MCP.
- */
-async function getEnclaveOwner(ctx: CommandContext): Promise<string | null> {
-  const cached = getAuthzCache(ctx.enclaveName);
-  if (cached) return cached.info.owner;
-
-  try {
-    const result = (await ctx.mcpCall('enclave_info', {
-      name: ctx.enclaveName,
-    })) as {
-      owner?: string;
-    };
-    return result?.owner ?? null;
-  } catch {
-    return null;
-  }
 }
 
 /**

@@ -8,7 +8,10 @@ import {
 } from './authz.js';
 
 // Helper to create a mock MCP call
-function makeMcpCall(info: Record<string, unknown> | null, shouldThrow = false) {
+function makeMcpCall(
+  info: Record<string, unknown> | null,
+  shouldThrow = false,
+) {
   return vi.fn().mockImplementation(async (_tool: string, _params: unknown) => {
     if (shouldThrow) throw new Error('MCP call failed');
     if (info === null) throw new Error('not an enclave');
@@ -47,38 +50,65 @@ describe('checkAccess', () => {
 
   it('allows owner regardless of mode bits', async () => {
     const mcpCall = makeMcpCall(ACTIVE_ENCLAVE);
-    const result = await checkAccess('owner@example.com', 'test-enclave', 'execute', mcpCall);
+    const result = await checkAccess(
+      'owner@example.com',
+      'test-enclave',
+      'execute',
+      mcpCall,
+    );
     expect(result.allowed).toBe(true);
     expect(result.role).toBe('owner');
   });
 
   it('allows member with execute bit set', async () => {
     const mcpCall = makeMcpCall(ACTIVE_ENCLAVE); // rwxrwx---
-    const result = await checkAccess('alice@example.com', 'test-enclave', 'execute', mcpCall);
+    const result = await checkAccess(
+      'alice@example.com',
+      'test-enclave',
+      'execute',
+      mcpCall,
+    );
     expect(result.allowed).toBe(true);
     expect(result.role).toBe('member');
   });
 
   it('denies visitor when visitor bits are empty', async () => {
     const mcpCall = makeMcpCall(ACTIVE_ENCLAVE); // rwxrwx--- (visitor has no access)
-    const result = await checkAccess('stranger@example.com', 'test-enclave', 'execute', mcpCall);
+    const result = await checkAccess(
+      'stranger@example.com',
+      'test-enclave',
+      'execute',
+      mcpCall,
+    );
     expect(result.allowed).toBe(false);
     expect(result.role).toBe('visitor');
     // Message should use visitor/visiting language (not POSIX jargon)
     expect(result.reason).toMatch(/visit/i);
-    expect(result.reason).not.toMatch(/POSIX|mode bits|rwx|namespace|Kubernetes/i);
+    expect(result.reason).not.toMatch(
+      /POSIX|mode bits|rwx|namespace|Kubernetes/i,
+    );
   });
 
   it('allows visitor with execute bit in others', async () => {
     const mcpCall = makeMcpCall(OPEN_RUN_ENCLAVE); // rwxrwxr-x
-    const result = await checkAccess('stranger@example.com', 'test-enclave', 'execute', mcpCall);
+    const result = await checkAccess(
+      'stranger@example.com',
+      'test-enclave',
+      'execute',
+      mcpCall,
+    );
     expect(result.allowed).toBe(true);
     expect(result.role).toBe('visitor');
   });
 
   it('denies member write when member write bit not set', async () => {
     const mcpCall = makeMcpCall(READONLY_MEMBER_ENCLAVE); // rwxr----x
-    const result = await checkAccess('alice@example.com', 'test-enclave', 'write', mcpCall);
+    const result = await checkAccess(
+      'alice@example.com',
+      'test-enclave',
+      'write',
+      mcpCall,
+    );
     expect(result.allowed).toBe(false);
     expect(result.role).toBe('member');
     expect(result.reason).not.toMatch(/POSIX|mode bits|rwx|namespace/i);
@@ -86,20 +116,35 @@ describe('checkAccess', () => {
 
   it('denies non-owner execute on frozen enclave', async () => {
     const mcpCall = makeMcpCall(FROZEN_ENCLAVE);
-    const result = await checkAccess('alice@example.com', 'test-enclave', 'execute', mcpCall);
+    const result = await checkAccess(
+      'alice@example.com',
+      'test-enclave',
+      'execute',
+      mcpCall,
+    );
     expect(result.allowed).toBe(false);
     expect(result.reason).toContain('frozen');
   });
 
   it('allows owner execute on frozen enclave', async () => {
     const mcpCall = makeMcpCall(FROZEN_ENCLAVE);
-    const result = await checkAccess('owner@example.com', 'test-enclave', 'execute', mcpCall);
+    const result = await checkAccess(
+      'owner@example.com',
+      'test-enclave',
+      'execute',
+      mcpCall,
+    );
     expect(result.allowed).toBe(true);
   });
 
   it('allows any user when channel is not an enclave (backward compat)', async () => {
     const mcpCall = makeMcpCall(null, true);
-    const result = await checkAccess('anyone@example.com', 'non-enclave', 'execute', mcpCall);
+    const result = await checkAccess(
+      'anyone@example.com',
+      'non-enclave',
+      'execute',
+      mcpCall,
+    );
     expect(result.allowed).toBe(true);
     expect(result.role).toBe('visitor');
   });
@@ -122,10 +167,17 @@ describe('checkAccess', () => {
 
   it('denial message uses only approved vocabulary', async () => {
     const mcpCall = makeMcpCall(ACTIVE_ENCLAVE);
-    const result = await checkAccess('stranger@example.com', 'test-enclave', 'execute', mcpCall);
+    const result = await checkAccess(
+      'stranger@example.com',
+      'test-enclave',
+      'execute',
+      mcpCall,
+    );
     expect(result.allowed).toBe(false);
     // Should not contain jargon
-    expect(result.reason).not.toMatch(/POSIX|mode bits|rwx|annotations?|Kubernetes|namespace/i);
+    expect(result.reason).not.toMatch(
+      /POSIX|mode bits|rwx|annotations?|Kubernetes|namespace/i,
+    );
     // Should suggest a remedy
     expect(result.reason).toMatch(/owner|member|ask/i);
   });

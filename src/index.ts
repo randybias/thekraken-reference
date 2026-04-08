@@ -62,8 +62,10 @@ import {
   checkAccess,
   classifyOperation,
   invalidateAuthzCache,
+  type Operation,
 } from './authz.js';
 import { handleChannelEvent } from './channel-events.js';
+import { resolveEnclaveForChannel } from './enclave-lookup.js';
 import { handleCommand } from './commands/router.js';
 import { startDriftDetection } from './drift.js';
 import {
@@ -526,8 +528,15 @@ async function processGroupMessages(slotKey: string): Promise<boolean> {
     const userMcpCall = (tool: string, params: Record<string, unknown>) =>
       mcpCall(tool, params, userToken);
 
-    const messageText = latestUserMsg?.content ?? '';
-    const operation = classifyOperation(messageText);
+    // Classify the most permissive operation across all queued user messages
+    const operations: Operation[] = missedMessages
+      .filter((m: NewMessage) => !m.is_from_me && !m.is_bot_message)
+      .map((m: NewMessage) => classifyOperation(m.content));
+    const operation: Operation = operations.includes('execute')
+      ? 'execute'
+      : operations.includes('write')
+        ? 'write'
+        : 'read';
 
     const decision = await checkAccess(
       userEmail,
@@ -944,9 +953,13 @@ async function main(): Promise<void> {
     ) => {
       if (!slackChannelRef) return;
 
-      // Find the registered group for this channel
+      // Resolve enclave for this channel — uses cache, falls back to MCP
       const group = registeredGroups[event.channelId];
-      const enclaveName = group?.name;
+      const enclaveName = await resolveEnclaveForChannel(
+        event.channelId,
+        group?.name,
+        botMcpCall,
+      );
 
       const botUserId = slackChannelRef.getBotUserId();
 

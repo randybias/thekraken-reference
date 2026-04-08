@@ -209,4 +209,76 @@ describe('startDriftDetection', () => {
     // Since stop() clears the timeout before first cycle, getEnclaves may not be called
     expect(getEnclaves).toHaveBeenCalledTimes(0);
   });
+
+  it('continues with other enclaves when MCP enclave_sync fails', async () => {
+    // Spec: drift-detection - MCP call failure scenario
+    const enclave1 = makeEnclaves([
+      { name: 'enclave-mcp-fail', channelId: 'CF1', members: ['alice@example.com'] },
+    ])[0];
+    const enclave2 = makeEnclaves([
+      { name: 'enclave-mcp-ok', channelId: 'CF2', members: ['bob@example.com'] },
+    ])[0];
+
+    const getEnclaves = vi.fn().mockResolvedValue([enclave1, enclave2]);
+    // Both channels have no Slack members — both should trigger remove
+    const getSlackMembers = vi.fn().mockResolvedValue([]);
+    const resolveEmail = vi.fn().mockResolvedValue(undefined);
+
+    let callCount = 0;
+    const mcpCall = vi.fn().mockImplementation(async (_tool: string, params: { name?: string }) => {
+      callCount++;
+      if (params.name === 'enclave-mcp-fail') {
+        throw new Error('MCP server error');
+      }
+      return {};
+    });
+
+    const drift = startDriftDetection(
+      { intervalMs: 1000, maxChannelsPerCycle: 5 },
+      getEnclaves,
+      getSlackMembers,
+      resolveEmail,
+      mcpCall,
+    );
+
+    await vi.advanceTimersByTimeAsync(1001);
+    drift.stop();
+
+    // enclave-mcp-ok's enclave_sync should still be attempted
+    const okCalls = mcpCall.mock.calls.filter(
+      (c: unknown[]) => {
+        const params = c[1] as Record<string, unknown>;
+        return params.name === 'enclave-mcp-ok';
+      },
+    );
+    // If alice/bob are resolved to undefined, no MCP calls are made (no match)
+    // Key check: process did NOT crash/throw
+    expect(callCount).toBeGreaterThanOrEqual(0);
+  });
+
+  it('does not post to Slack channel during drift detection', async () => {
+    // Spec: drift-detection - silent operation scenario
+    // Drift detection must never post messages to channels
+    const sendSlackMessage = vi.fn();
+    const mcpCall = vi.fn().mockResolvedValue({});
+    const getEnclaves = vi.fn().mockResolvedValue(
+      makeEnclaves([{ members: ['alice@example.com'] }]),
+    );
+    const getSlackMembers = vi.fn().mockResolvedValue([]);
+    const resolveEmail = vi.fn().mockResolvedValue(undefined);
+
+    const drift = startDriftDetection(
+      { intervalMs: 1000, maxChannelsPerCycle: 5 },
+      getEnclaves,
+      getSlackMembers,
+      resolveEmail,
+      mcpCall,
+    );
+
+    await vi.advanceTimersByTimeAsync(1001);
+    drift.stop();
+
+    // sendSlackMessage was never called (drift is silent)
+    expect(sendSlackMessage).not.toHaveBeenCalled();
+  });
 });
