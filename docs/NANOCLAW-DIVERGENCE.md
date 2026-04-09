@@ -275,7 +275,7 @@ The repos have diverged architecturally. Key conflicts:
 2. Stale session auto-recovery (2026-04-01)
 3. Session artifact cleanup (2026-04-05)
 4. Agent SDK upgrade to 0.2.92 with 1M context (2026-04-04)
-5. Markdown message formatting (2026-03-10)
+5. ~~Markdown message formatting (2026-03-10)~~ — superseded by native Block Kit formatter (`src/slack-formatter.ts`)
 6. Script execution in scheduled tasks (2026-03-18)
 
 ### Recommendation

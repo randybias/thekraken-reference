@@ -4,6 +4,8 @@ import path from 'path';
 import { CronExpressionParser } from 'cron-parser';
 
 import { DATA_DIR, IPC_POLL_INTERVAL, TIMEZONE } from './config.js';
+import { formatAgentResponse } from './slack-formatter.js';
+import { buildCard } from './slack-cards.js';
 import { AvailableGroup } from './agent-manager.js';
 import { createTask, deleteTask, getTaskById, updateTask } from './db.js';
 import { isValidGroupFolder } from './group-folder.js';
@@ -11,7 +13,12 @@ import { logger } from './logger.js';
 import { RegisteredGroup } from './types.js';
 
 export interface IpcDeps {
-  sendMessage: (jid: string, text: string, threadTs?: string) => Promise<void>;
+  sendMessage: (
+    jid: string,
+    text: string,
+    threadTs?: string,
+    blocks?: unknown[],
+  ) => Promise<void>;
   registeredGroups: () => Record<string, RegisteredGroup>;
   registerGroup: (jid: string, group: RegisteredGroup) => void;
   syncGroups: (force: boolean) => Promise<void>;
@@ -117,13 +124,51 @@ export function startIpcWatcher(deps: IpcDeps): void {
                   isMain ||
                   (targetGroup && targetGroup.folder === sourceGroup)
                 ) {
+                  let result: {
+                    blocks: unknown[];
+                    text: string;
+                    overflow?: unknown[][];
+                  };
+                  if (data.card_type && data.card_data) {
+                    try {
+                      const cardData = JSON.parse(data.card_data);
+                      result = buildCard(data.card_type, cardData);
+                    } catch (_err) {
+                      logger.warn(
+                        {
+                          chatJid: data.chatJid,
+                          sourceGroup,
+                          cardType: data.card_type,
+                        },
+                        'Failed to parse card_data, falling back to generic formatter',
+                      );
+                      result = formatAgentResponse(data.text);
+                    }
+                  } else {
+                    result = formatAgentResponse(data.text);
+                  }
                   await deps.sendMessage(
                     data.chatJid,
-                    data.text,
+                    result.text,
                     data.threadTs || undefined,
+                    result.blocks,
                   );
+                  if (result.overflow) {
+                    for (const batch of result.overflow) {
+                      await deps.sendMessage(
+                        data.chatJid,
+                        '',
+                        data.threadTs || undefined,
+                        batch as unknown[],
+                      );
+                    }
+                  }
                   logger.info(
-                    { chatJid: data.chatJid, sourceGroup },
+                    {
+                      chatJid: data.chatJid,
+                      sourceGroup,
+                      cardType: data.card_type,
+                    },
                     'IPC message sent',
                   );
                 } else {
