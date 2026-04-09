@@ -21,6 +21,8 @@ Inbound Slack messages → SQLite store → message loop polls → `runAgent()` 
 | `src/index.ts` | Orchestrator: state, message loop, agent dispatch |
 | `src/agent-manager.ts` | In-process `query()` runner, MessageStream, PreCompact hook |
 | `src/agent-tools.ts` | Stdio MCP server (send_message, task CRUD) spawned per agent session |
+| `src/slack-formatter.ts` | Markdown-to-Block Kit formatter (pure function, no side effects) |
+| `src/slack-cards.ts` | Structured card builders for enclave, workflow, health, auth responses |
 | `src/channels/slack.ts` | Slack channel via `@slack/bolt` (HTTP Events API or Socket Mode) |
 | `src/group-queue.ts` | Concurrency manager — per-group and per-thread queue slots |
 | `src/ipc.ts` | IPC watcher: processes agent → host messages/tasks from filesystem |
@@ -75,6 +77,12 @@ Data (SQLite, IPC dirs, conversation archives) is persisted to a 1Gi PVC mounted
 ## Thread Support
 
 Each Slack `thread_ts` gets its own queue slot (`chatJid|thread|thread_ts`), Claude session, and message cursor. The bot replies in-thread automatically. Threads run concurrently with the channel-level conversation.
+
+## Block Kit Formatting
+
+All outbound messages are automatically converted from markdown to Slack Block Kit. The formatter (`src/slack-formatter.ts`) translates markdown tables, headers, code blocks, and lists into native Slack blocks (sections, code blocks, rich text lists). No agent-side changes are needed -- raw markdown responses are formatted transparently in the pipeline.
+
+Structured cards are available for common response types via the `send_message` MCP tool's `card_type` and `card_data` parameters. Supported card types: enclave list, workflow status, health summary, and auth prompt. Auth prompts are posted as ephemeral messages (visible only to the requesting user) when sent in channels.
 
 ## Slack Transport Modes
 

@@ -48,6 +48,7 @@ Single Node.js process. No Docker containers, no DinD sidecar. The agent runs in
 | Authentication | OneCLI gateway | OIDC (Keycloak) with transitive trust |
 | Transport | Socket Mode only | HTTP Events API (production) + Socket Mode (dev) |
 | Scheduling | None | Cron/interval/once task scheduler |
+| Message formatting | Plain text | Automatic Block Kit (tables, code blocks, structured cards) |
 
 ## Quick Start (Development)
 

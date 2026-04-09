@@ -258,6 +258,8 @@ nanoclaw/
 │   │   └── index.ts               # Barrel imports for channel self-registration
 │   ├── ipc.ts                     # IPC watcher and task processing
 │   ├── router.ts                  # Message formatting and outbound routing
+│   ├── slack-formatter.ts         # Markdown-to-Block Kit formatter
+│   ├── slack-cards.ts             # Structured card builders (enclave, workflow, health, auth)
 │   ├── config.ts                  # Configuration constants
 │   ├── types.ts                   # TypeScript interfaces (includes Channel)
 │   ├── logger.ts                  # Pino logger setup
@@ -630,7 +632,7 @@ The `nanoclaw` MCP server is created dynamically per agent call with the current
 | `pause_task` | Pause a task |
 | `resume_task` | Resume a paused task |
 | `cancel_task` | Delete a task |
-| `send_message` | Send a message to the group via its channel |
+| `send_message` | Send a message to the group via its channel. Supports `card_type`/`card_data` for structured Block Kit cards |
 
 ---
 
