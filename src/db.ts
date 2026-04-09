@@ -81,7 +81,7 @@ function createSchema(database: Database.Database): void {
     CREATE TABLE IF NOT EXISTS registered_groups (
       jid TEXT PRIMARY KEY,
       name TEXT NOT NULL,
-      folder TEXT NOT NULL UNIQUE,
+      folder TEXT NOT NULL,
       trigger_pattern TEXT NOT NULL,
       added_at TEXT NOT NULL,
       container_config TEXT,
@@ -178,6 +178,35 @@ function createSchema(database: Database.Database): void {
       last_active TEXT NOT NULL
     )
   `);
+
+  // Drop UNIQUE constraint on registered_groups.folder — multiple channels can share a folder.
+  // SQLite doesn't support DROP CONSTRAINT, so we recreate the table.
+  {
+    const hasUnique = database
+      .prepare(
+        `SELECT COUNT(*) as cnt FROM pragma_index_list('registered_groups') WHERE "unique" = 1 AND origin = 'u'`,
+      )
+      .get() as { cnt: number };
+    if (hasUnique.cnt > 0) {
+      database.exec(`
+        CREATE TABLE registered_groups_new (
+          jid TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          folder TEXT NOT NULL,
+          trigger_pattern TEXT NOT NULL,
+          added_at TEXT NOT NULL,
+          container_config TEXT,
+          requires_trigger INTEGER DEFAULT 1,
+          is_main INTEGER DEFAULT 0,
+          enclave_name TEXT,
+          enclave_verified_at TEXT
+        );
+        INSERT INTO registered_groups_new SELECT jid, name, folder, trigger_pattern, added_at, container_config, requires_trigger, is_main, enclave_name, enclave_verified_at FROM registered_groups;
+        DROP TABLE registered_groups;
+        ALTER TABLE registered_groups_new RENAME TO registered_groups;
+      `);
+    }
+  }
 
   // Add channel and is_group columns if they don't exist (migration for existing DBs)
   try {
