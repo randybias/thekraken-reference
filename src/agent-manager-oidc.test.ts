@@ -172,13 +172,22 @@ describe('runAgent — no static TENTACULAR_MCP_TOKEN', () => {
 // ---------------------------------------------------------------------------
 
 describe('runAgent — allowedTools with OIDC', () => {
-  it('allowedTools includes mcp__tentacular__* when userToken is provided', async () => {
+  it('allowedTools includes enclave-scoped tentacular tools (no wildcard)', async () => {
     const input: AgentInput = { ...baseInput, userToken: 'tok' };
 
     await runAgent(testGroup, input, () => {});
 
     const opts = mockQuery.mock.calls[0][0].options;
-    expect(opts.allowedTools).toContain('mcp__tentacular__*');
+    // Wildcard was replaced with explicit scoped tool list
+    expect(opts.allowedTools).not.toContain('mcp__tentacular__*');
+    // Should contain specific tentacular tools
+    expect(opts.allowedTools).toContain('mcp__tentacular__wf_list');
+    expect(opts.allowedTools).toContain('mcp__tentacular__wf_describe');
+    // Should not contain blocked tools
+    expect(opts.allowedTools).not.toContain('mcp__tentacular__ns_create');
+    expect(opts.allowedTools).not.toContain(
+      'mcp__tentacular__enclave_provision',
+    );
   });
 
   it('allowedTools still present when no userToken — does not crash', async () => {

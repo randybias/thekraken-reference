@@ -147,6 +147,22 @@ function createSchema(database: Database.Database): void {
     /* column already exists */
   }
 
+  // Add enclave_name column for verified enclave binding
+  try {
+    database.exec(`ALTER TABLE registered_groups ADD COLUMN enclave_name TEXT`);
+  } catch {
+    /* column already exists */
+  }
+
+  // Add enclave_verified_at for tracking freshness of enclave binding
+  try {
+    database.exec(
+      `ALTER TABLE registered_groups ADD COLUMN enclave_verified_at TEXT`,
+    );
+  } catch {
+    /* column already exists */
+  }
+
   // Add thread_ts column to messages if it doesn't exist (migration for existing DBs)
   try {
     database.exec(`ALTER TABLE messages ADD COLUMN thread_ts TEXT`);
@@ -703,6 +719,8 @@ export function getRegisteredGroup(
         container_config: string | null;
         requires_trigger: number | null;
         is_main: number | null;
+        enclave_name: string | null;
+        enclave_verified_at: string | null;
       }
     | undefined;
   if (!row) return undefined;
@@ -725,6 +743,8 @@ export function getRegisteredGroup(
     requiresTrigger:
       row.requires_trigger === null ? undefined : row.requires_trigger === 1,
     isMain: row.is_main === 1 ? true : undefined,
+    enclaveName: row.enclave_name ?? undefined,
+    enclaveVerifiedAt: row.enclave_verified_at ?? undefined,
   };
 }
 
@@ -733,8 +753,8 @@ export function setRegisteredGroup(jid: string, group: RegisteredGroup): void {
     throw new Error(`Invalid group folder "${group.folder}" for JID ${jid}`);
   }
   db.prepare(
-    `INSERT OR REPLACE INTO registered_groups (jid, name, folder, trigger_pattern, added_at, container_config, requires_trigger, is_main)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT OR REPLACE INTO registered_groups (jid, name, folder, trigger_pattern, added_at, container_config, requires_trigger, is_main, enclave_name, enclave_verified_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     jid,
     group.name,
@@ -744,7 +764,20 @@ export function setRegisteredGroup(jid: string, group: RegisteredGroup): void {
     group.containerConfig ? JSON.stringify(group.containerConfig) : null,
     group.requiresTrigger === undefined ? 1 : group.requiresTrigger ? 1 : 0,
     group.isMain ? 1 : 0,
+    group.enclaveName ?? null,
+    group.enclaveVerifiedAt ?? null,
   );
+}
+
+/**
+ * Update the verified enclave binding for a registered group.
+ * Called when enclave_info confirms or changes the channel's enclave name.
+ */
+export function updateGroupEnclave(jid: string, enclaveName: string): void {
+  const now = new Date().toISOString();
+  db.prepare(
+    `UPDATE registered_groups SET enclave_name = ?, enclave_verified_at = ? WHERE jid = ?`,
+  ).run(enclaveName, now, jid);
 }
 
 export function getAllRegisteredGroups(): Record<string, RegisteredGroup> {
@@ -757,6 +790,8 @@ export function getAllRegisteredGroups(): Record<string, RegisteredGroup> {
     container_config: string | null;
     requires_trigger: number | null;
     is_main: number | null;
+    enclave_name: string | null;
+    enclave_verified_at: string | null;
   }>;
   const result: Record<string, RegisteredGroup> = {};
   for (const row of rows) {
@@ -778,6 +813,8 @@ export function getAllRegisteredGroups(): Record<string, RegisteredGroup> {
       requiresTrigger:
         row.requires_trigger === null ? undefined : row.requires_trigger === 1,
       isMain: row.is_main === 1 ? true : undefined,
+      enclaveName: row.enclave_name ?? undefined,
+      enclaveVerifiedAt: row.enclave_verified_at ?? undefined,
     };
   }
   return result;

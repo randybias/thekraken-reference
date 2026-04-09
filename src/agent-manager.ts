@@ -12,12 +12,14 @@ import {
   query,
   HookCallback,
   PreCompactHookInput,
+  PreToolUseHookInput,
   McpServerConfig,
 } from '@anthropic-ai/claude-agent-sdk';
 
 import { ASSISTANT_NAME, GROUPS_DIR, TENTACULAR_MCP_URL } from './config.js';
 import { logger } from './logger.js';
 import { RegisteredGroup } from './types.js';
+import { evaluateToolCall, getAllowedTentacularTools } from './mcp-scope.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // Points to compiled agent-tools.js (sibling of agent-manager.js in dist/)
@@ -42,6 +44,8 @@ export interface AgentInput {
   userEmail?: string;
   /** Pre-resolved context about the requesting user and channel. */
   userContext?: string;
+  /** Verified enclave name from K8s (null = DM mode, read-only). */
+  enclaveName?: string | null;
 }
 
 export interface AgentOutput {
@@ -222,6 +226,52 @@ function formatTranscriptMarkdown(
   }
 
   return lines.join('\n');
+}
+
+/**
+ * PreToolUse hook that enforces enclave scoping on all MCP tool calls.
+ * In enclave mode: injects namespace, blocks cross-enclave access.
+ * In DM mode (enclaveName=null): allows only read-only tools.
+ */
+function createEnclaveScopeHook(enclaveName: string | null): HookCallback {
+  return async (input) => {
+    const hookInput = input as PreToolUseHookInput;
+    const toolName = hookInput.tool_name;
+    const toolInput = (hookInput.tool_input ?? {}) as Record<string, unknown>;
+
+    const decision = evaluateToolCall(toolName, toolInput, enclaveName);
+
+    if (!decision.allowed) {
+      logger.warn(
+        { tool: toolName, enclave: enclaveName, reason: decision.reason },
+        'Enclave scope: blocked tool call',
+      );
+      return {
+        hookSpecificOutput: {
+          hookEventName: 'PreToolUse' as const,
+          permissionDecision: 'deny' as const,
+          permissionDecisionReason: decision.reason,
+        },
+      };
+    }
+
+    if (decision.updatedInput) {
+      return {
+        hookSpecificOutput: {
+          hookEventName: 'PreToolUse' as const,
+          permissionDecision: 'allow' as const,
+          updatedInput: decision.updatedInput,
+        },
+      };
+    }
+
+    return {
+      hookSpecificOutput: {
+        hookEventName: 'PreToolUse' as const,
+        permissionDecision: 'allow' as const,
+      },
+    };
+  };
 }
 
 function createPreCompactHook(
@@ -410,7 +460,8 @@ export async function runAgent(
           'Skill',
           'NotebookEdit',
           'mcp__kraken__*',
-          'mcp__tentacular__*',
+          // Enclave-scoped: explicit tool list (no wildcard)
+          ...getAllowedTentacularTools(input.enclaveName ?? null),
         ],
         env: {
           HOME: process.env.HOME,
@@ -430,6 +481,11 @@ export async function runAgent(
         settingSources: ['project', 'user'],
         mcpServers,
         hooks: {
+          PreToolUse: [
+            {
+              hooks: [createEnclaveScopeHook(input.enclaveName ?? null)],
+            },
+          ],
           PreCompact: [
             {
               hooks: [
