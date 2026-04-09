@@ -50,6 +50,8 @@ server.tool(
   "Send a message to the Slack channel or thread immediately while you're still running. Use this for progress updates or to send multiple messages. You can call this multiple times. For structured data (enclave lists, workflow status, health summaries), pass card_type and card_data to render a native Block Kit card instead of plain text.",
   {
     text: z.string().describe('The message text to send'),
+    // 'auth' card type is intentionally excluded — auth cards are sent by the host
+    // process during OIDC device auth, not by the agent.
     card_type: z
       .enum(['enclave_list', 'workflow_status', 'health'])
       .optional()
@@ -59,6 +61,18 @@ server.tool(
     card_data: z
       .string()
       .optional()
+      .refine(
+        (val) => {
+          if (!val) return true;
+          try {
+            JSON.parse(val);
+            return true;
+          } catch {
+            return false;
+          }
+        },
+        { message: 'card_data must be valid JSON' },
+      )
       .describe(
         'JSON string with structured data for the card (required when card_type is set)',
       ),

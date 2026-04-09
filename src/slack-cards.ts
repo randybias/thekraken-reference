@@ -427,14 +427,9 @@ export function buildCard(
         };
       }
     }
-  } catch (err) {
-    if (!(err instanceof TypeError) && !(err instanceof SyntaxError)) {
-      throw err;
-    }
-    const raw =
-      typeof cardData === 'string'
-        ? cardData
-        : String(cardData);
+  } catch {
+    // Fall back to raw JSON display for any error
+    const raw = typeof cardData === 'string' ? cardData : String(cardData);
     return {
       blocks: [sectionBlock(`Unable to render card (${cardType}):\n${raw}`)],
       text: raw,
