@@ -54,6 +54,7 @@ import {
   pollForToken,
   storeTokenForUser,
   getValidTokenForUser,
+  getServiceToken,
   DeviceAuthResponse,
 } from './oidc.js';
 import { getUserToken } from './db.js';
@@ -950,9 +951,15 @@ async function main(): Promise<void> {
   // Track slackChannel for drift detection (assigned after connect)
   let slackChannelRef: SlackChannel | null = null;
 
-  // Build a bound mcpCall for use without a user token (bot-level, for drift/channel events)
-  const botMcpCall = (tool: string, params: Record<string, unknown>) =>
-    mcpCall(tool, params, undefined);
+  // Build a bound mcpCall for bot-level operations (drift, channel events).
+  // Uses OIDC client_credentials grant — the bot authenticates as itself.
+  const botMcpCall = async (
+    tool: string,
+    params: Record<string, unknown>,
+  ) => {
+    const token = await getServiceToken();
+    return mcpCall(tool, params, token);
+  };
 
   const channelOpts = {
     onMessage: (chatJid: string, msg: NewMessage) => {

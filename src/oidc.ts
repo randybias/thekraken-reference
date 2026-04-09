@@ -200,6 +200,49 @@ export async function refreshToken(
   return res.json() as Promise<TokenResponse>;
 }
 
+// --- Client credentials (service account) ---
+
+/**
+ * Cached service token for bot-level MCP calls.
+ * Uses the client_credentials grant — the bot authenticates as itself,
+ * not on behalf of any user.
+ */
+let serviceToken: { accessToken: string; expiresAt: number } | null = null;
+
+/**
+ * Get a valid service access token using the client_credentials grant.
+ * Caches the token and refreshes it when expired.
+ */
+export async function getServiceToken(): Promise<string> {
+  const now = Date.now();
+  if (serviceToken && serviceToken.expiresAt - now > EXPIRY_BUFFER_MS) {
+    return serviceToken.accessToken;
+  }
+
+  const { issuer, clientId, clientSecret } = getConfig();
+  const { token } = endpoints(issuer);
+
+  const res = await postForm(token, {
+    grant_type: 'client_credentials',
+    client_id: clientId,
+    client_secret: clientSecret,
+    scope: 'openid',
+  });
+
+  if (!res.ok) {
+    const body = await res.text();
+    throw new Error(`Client credentials grant failed (${res.status}): ${body}`);
+  }
+
+  const data = (await res.json()) as TokenResponse;
+  serviceToken = {
+    accessToken: data.access_token,
+    expiresAt: now + data.expires_in * 1000,
+  };
+  logger.debug('Obtained service token via client_credentials grant');
+  return serviceToken.accessToken;
+}
+
 // --- High-level accessors ---
 
 /**
