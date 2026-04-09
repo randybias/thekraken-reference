@@ -57,6 +57,31 @@ type Segment =
   | ParagraphSegment;
 
 // ---------------------------------------------------------------------------
+// Strip markdown formatting for preformatted/monospace contexts
+// ---------------------------------------------------------------------------
+
+export function stripMarkdownFormatting(text: string): string {
+  // Bold: **text** or __text__ -> text
+  text = text.replace(/__([^_\n]+)__/g, '$1');
+  text = text.replace(/\*\*([^*\n]+)\*\*/g, '$1');
+
+  // Italic: *text* or _text_ -> text (but not inside words like don't)
+  text = text.replace(/(?<!\w)\*([^*\n]+)\*(?!\w)/g, '$1');
+  text = text.replace(/(?<!\w)_([^_\n]+)_(?!\w)/g, '$1');
+
+  // Strikethrough: ~~text~~ -> text
+  text = text.replace(/~~([^~\n]+)~~/g, '$1');
+
+  // Inline code: `text` -> text
+  text = text.replace(/`([^`\n]+)`/g, '$1');
+
+  // Links: [text](url) -> text
+  text = text.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1');
+
+  return text;
+}
+
+// ---------------------------------------------------------------------------
 // Inline mrkdwn translation
 // ---------------------------------------------------------------------------
 
@@ -267,7 +292,7 @@ function buildRichTextPreformatted(text: string): KnownBlock {
     elements: [
       {
         type: 'rich_text_preformatted',
-        elements: [{ type: 'text', text }],
+        elements: [{ type: 'text', text: stripMarkdownFormatting(text) }],
       },
     ],
   };
@@ -397,10 +422,14 @@ function buildTwoColumnTableBlocks(
 
 // 3+ column table: monospace preformatted block with aligned columns
 function buildWideTableBlock(headers: string[], rows: string[][]): KnownBlock {
-  const allRows = [headers, ...rows];
+  // Strip markdown from all cells before computing widths and formatting,
+  // since preformatted blocks render everything literally.
+  const cleanHeaders = headers.map(stripMarkdownFormatting);
+  const cleanRows = rows.map((row) => row.map(stripMarkdownFormatting));
+  const allRows = [cleanHeaders, ...cleanRows];
 
-  // Compute column widths
-  const colWidths: number[] = headers.map((_, colIdx) =>
+  // Compute column widths from clean text
+  const colWidths: number[] = cleanHeaders.map((_, colIdx) =>
     Math.max(...allRows.map((row) => (row[colIdx] ?? '').length)),
   );
 
@@ -411,8 +440,14 @@ function buildWideTableBlock(headers: string[], rows: string[][]): KnownBlock {
   }
 
   const separator = colWidths.map((w) => '-'.repeat(w)).join('  ');
-  const lines = [formatRow(headers), separator, ...rows.map(formatRow)];
+  const lines = [
+    formatRow(cleanHeaders),
+    separator,
+    ...cleanRows.map(formatRow),
+  ];
 
+  // buildRichTextPreformatted also calls stripMarkdownFormatting, but content
+  // is already clean at this point — the call is harmless (idempotent).
   return buildRichTextPreformatted(lines.join('\n'));
 }
 

@@ -1,7 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import type { KnownBlock } from '@slack/types';
 
-import { formatAgentResponse, translateToMrkdwn } from './slack-formatter.js';
+import {
+  formatAgentResponse,
+  stripMarkdownFormatting,
+  translateToMrkdwn,
+} from './slack-formatter.js';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -556,5 +560,68 @@ describe('Edge cases', () => {
   it('handles very long single line without crashing', () => {
     const longLine = 'x'.repeat(5000);
     expect(() => formatAgentResponse(longLine)).not.toThrow();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// stripMarkdownFormatting
+// ---------------------------------------------------------------------------
+
+describe('stripMarkdownFormatting', () => {
+  it('strips bold markers', () => {
+    expect(stripMarkdownFormatting('**hello**')).toBe('hello');
+    expect(stripMarkdownFormatting('__hello__')).toBe('hello');
+  });
+
+  it('strips italic markers', () => {
+    expect(stripMarkdownFormatting('*hello*')).toBe('hello');
+    expect(stripMarkdownFormatting('_hello_')).toBe('hello');
+  });
+
+  it('strips inline code backticks', () => {
+    expect(stripMarkdownFormatting('`enclave-smoke-test`')).toBe(
+      'enclave-smoke-test',
+    );
+  });
+
+  it('strips strikethrough', () => {
+    expect(stripMarkdownFormatting('~~removed~~')).toBe('removed');
+  });
+
+  it('strips links, keeping text', () => {
+    expect(stripMarkdownFormatting('[click](https://example.com)')).toBe(
+      'click',
+    );
+  });
+
+  it('leaves plain text unchanged', () => {
+    expect(stripMarkdownFormatting('hello world')).toBe('hello world');
+  });
+});
+
+describe('preformatted blocks strip markdown formatting', () => {
+  it('strips bold from code block content', () => {
+    const md = '```\n**bold-name** active\n```';
+    const b = blocks(md);
+    const rt = b[0] as { elements: { elements: { text: string }[] }[] };
+    expect(rt.elements[0].elements[0].text).toBe('bold-name active');
+  });
+
+  it('strips backticks from code block content', () => {
+    const md = '```\n`my-service` running\n```';
+    const b = blocks(md);
+    const rt = b[0] as { elements: { elements: { text: string }[] }[] };
+    expect(rt.elements[0].elements[0].text).toBe('my-service running');
+  });
+
+  it('strips markdown from wide table cells', () => {
+    const md =
+      '| Name | Status | Age |\n|---|---|---|\n| **my-svc** | `running` | ~5d |';
+    const b = blocks(md);
+    const rt = b[0] as { elements: { elements: { text: string }[] }[] };
+    const text = rt.elements[0].elements[0].text;
+    expect(text).toContain('my-svc');
+    expect(text).not.toContain('**');
+    expect(text).not.toContain('`');
   });
 });

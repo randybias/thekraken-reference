@@ -6,6 +6,8 @@
  */
 import type { KnownBlock } from '@slack/types';
 
+import { stripMarkdownFormatting } from './slack-formatter.js';
+
 // ---------------------------------------------------------------------------
 // Shared return type
 // ---------------------------------------------------------------------------
@@ -51,7 +53,7 @@ function richTextPreformatted(text: string): KnownBlock {
     elements: [
       {
         type: 'rich_text_preformatted',
-        elements: [{ type: 'text', text }],
+        elements: [{ type: 'text', text: stripMarkdownFormatting(text) }],
       },
     ],
   };
