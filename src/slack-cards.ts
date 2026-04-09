@@ -58,13 +58,15 @@ function richTextPreformatted(text: string): KnownBlock {
 }
 
 function urlButton(label: string, url: string): KnownBlock {
+  // Defense-in-depth: Slack rejects non-https URLs, but validate anyway
+  const safeUrl = url.startsWith('https://') ? url : '#';
   return {
     type: 'section',
-    text: { type: 'mrkdwn', text: `<${url}|${label}>` },
+    text: { type: 'mrkdwn', text: `<${safeUrl}|${label}>` },
     accessory: {
       type: 'button',
       text: { type: 'plain_text', text: label, emoji: true },
-      url,
+      url: safeUrl,
     },
   };
 }
