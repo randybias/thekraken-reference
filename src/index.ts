@@ -43,6 +43,7 @@ import {
   shouldDropMessage,
 } from './sender-allowlist.js';
 import { startSchedulerLoop } from './task-scheduler.js';
+import { formatAgentResponse } from './slack-formatter.js';
 import {
   startHealthServer,
   setSlackConnected,
@@ -148,9 +149,10 @@ async function mcpInitSession(token: string): Promise<string> {
  * Parse a Streamable HTTP (SSE) response from the MCP server.
  * The response body contains `event: message\ndata: {...}\n\n` lines.
  */
-function parseSseResponse(
-  body: string,
-): { error?: { message: string }; result?: { content?: Array<{ text: string }> } } {
+function parseSseResponse(body: string): {
+  error?: { message: string };
+  result?: { content?: Array<{ text: string }> };
+} {
   for (const line of body.split('\n')) {
     if (line.startsWith('data: ')) {
       return JSON.parse(line.slice(6));
@@ -745,7 +747,13 @@ async function processGroupMessages(slotKey: string): Promise<boolean> {
           `Agent output: ${raw.length} chars`,
         );
         if (text) {
-          await channel.sendMessage(chatJid, text, replyThreadTs);
+          const formatted = formatAgentResponse(text);
+          await channel.sendMessage(chatJid, formatted.text, replyThreadTs, formatted.blocks);
+          if (formatted.overflow) {
+            for (const batch of formatted.overflow) {
+              await channel.sendMessage(chatJid, '', replyThreadTs, batch);
+            }
+          }
           outputSentToUser = true;
         }
         resetIdleTimer();
@@ -1225,10 +1233,10 @@ async function main(): Promise<void> {
   });
 
   startIpcWatcher({
-    sendMessage: (jid, text, threadTs) => {
+    sendMessage: (jid, text, threadTs, blocks) => {
       const channel = findChannel(channels, jid);
       if (!channel) throw new Error(`No channel for JID: ${jid}`);
-      return channel.sendMessage(jid, text, threadTs);
+      return channel.sendMessage(jid, text, threadTs, blocks);
     },
     registeredGroups: () => registeredGroups,
     registerGroup,

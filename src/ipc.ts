@@ -4,6 +4,7 @@ import path from 'path';
 import { CronExpressionParser } from 'cron-parser';
 
 import { DATA_DIR, IPC_POLL_INTERVAL, TIMEZONE } from './config.js';
+import { formatAgentResponse } from './slack-formatter.js';
 import { AvailableGroup } from './agent-manager.js';
 import { createTask, deleteTask, getTaskById, updateTask } from './db.js';
 import { isValidGroupFolder } from './group-folder.js';
@@ -11,7 +12,7 @@ import { logger } from './logger.js';
 import { RegisteredGroup } from './types.js';
 
 export interface IpcDeps {
-  sendMessage: (jid: string, text: string, threadTs?: string) => Promise<void>;
+  sendMessage: (jid: string, text: string, threadTs?: string, blocks?: unknown[]) => Promise<void>;
   registeredGroups: () => Record<string, RegisteredGroup>;
   registerGroup: (jid: string, group: RegisteredGroup) => void;
   syncGroups: (force: boolean) => Promise<void>;
@@ -117,11 +118,23 @@ export function startIpcWatcher(deps: IpcDeps): void {
                   isMain ||
                   (targetGroup && targetGroup.folder === sourceGroup)
                 ) {
+                  const formatted = formatAgentResponse(data.text);
                   await deps.sendMessage(
                     data.chatJid,
-                    data.text,
+                    formatted.text,
                     data.threadTs || undefined,
+                    formatted.blocks,
                   );
+                  if (formatted.overflow) {
+                    for (const batch of formatted.overflow) {
+                      await deps.sendMessage(
+                        data.chatJid,
+                        '',
+                        data.threadTs || undefined,
+                        batch,
+                      );
+                    }
+                  }
                   logger.info(
                     { chatJid: data.chatJid, sourceGroup },
                     'IPC message sent',

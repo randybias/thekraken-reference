@@ -38,6 +38,7 @@ export interface SlackChannel {
     channelId: string,
     text: string,
     threadTs?: string,
+    blocks?: unknown[],
   ): Promise<void>;
   isConnected(): boolean;
   ownsJid(jid: string): boolean;
@@ -313,11 +314,12 @@ export function createSlackChannel(opts: SlackChannelOpts): SlackChannel {
       }
     },
 
-    async sendMessage(channelId: string, text: string, threadTs?: string) {
+    async sendMessage(channelId: string, text: string, threadTs?: string, blocks?: unknown[]) {
       try {
         const result = await app.client.chat.postMessage({
           channel: channelId,
           text,
+          ...(blocks?.length ? { blocks } : {}),
           ...(threadTs ? { thread_ts: threadTs } : {}),
         });
         storeOutboundMessage(
