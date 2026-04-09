@@ -44,6 +44,7 @@ import {
 } from './sender-allowlist.js';
 import { startSchedulerLoop } from './task-scheduler.js';
 import { formatAgentResponse } from './slack-formatter.js';
+import { authCard } from './slack-cards.js';
 import {
   startHealthServer,
   setSlackConnected,
@@ -466,11 +467,30 @@ async function processGroupMessages(slotKey: string): Promise<boolean> {
         .then(async (flow: DeviceAuthResponse) => {
           const loginUrl =
             flow.verification_uri_complete ?? flow.verification_uri;
-          const loginMsg =
-            `To get started, I need you to log in.\n` +
-            `Open this link and enter code *${flow.user_code}*:\n${loginUrl}\n` +
-            `_(This link expires in ${Math.floor(flow.expires_in / 60)} minutes)_`;
-          await channel.sendMessage(chatJid, loginMsg, replyThreadTs);
+          const card = authCard({
+            loginUrl,
+            userCode: flow.user_code,
+            expiresInSeconds: flow.expires_in,
+          });
+          // Use ephemeral posting in channels so only the requesting user sees the auth prompt.
+          // In DMs (JID starts with 'D') sendMessage is already private — no ephemeral needed.
+          const slackChannel =
+            'postEphemeral' in channel ? (channel as SlackChannel) : null;
+          if (slackChannel && slackUserId && chatJid.startsWith('C')) {
+            await slackChannel.postEphemeral(
+              chatJid,
+              slackUserId,
+              card.text,
+              card.blocks,
+            );
+          } else {
+            await channel.sendMessage(
+              chatJid,
+              card.text,
+              replyThreadTs,
+              card.blocks,
+            );
+          }
 
           const tokens = await pollForToken(
             flow.device_code,
@@ -748,7 +768,12 @@ async function processGroupMessages(slotKey: string): Promise<boolean> {
         );
         if (text) {
           const formatted = formatAgentResponse(text);
-          await channel.sendMessage(chatJid, formatted.text, replyThreadTs, formatted.blocks);
+          await channel.sendMessage(
+            chatJid,
+            formatted.text,
+            replyThreadTs,
+            formatted.blocks,
+          );
           if (formatted.overflow) {
             for (const batch of formatted.overflow) {
               await channel.sendMessage(chatJid, '', replyThreadTs, batch);

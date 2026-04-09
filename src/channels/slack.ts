@@ -40,6 +40,12 @@ export interface SlackChannel {
     threadTs?: string,
     blocks?: unknown[],
   ): Promise<void>;
+  postEphemeral(
+    channelId: string,
+    userId: string,
+    text: string,
+    blocks?: unknown[],
+  ): Promise<void>;
   isConnected(): boolean;
   ownsJid(jid: string): boolean;
   setTyping(channelId: string, isTyping: boolean): Promise<void>;
@@ -314,7 +320,12 @@ export function createSlackChannel(opts: SlackChannelOpts): SlackChannel {
       }
     },
 
-    async sendMessage(channelId: string, text: string, threadTs?: string, blocks?: unknown[]) {
+    async sendMessage(
+      channelId: string,
+      text: string,
+      threadTs?: string,
+      blocks?: unknown[],
+    ) {
       try {
         const result = await app.client.chat.postMessage({
           channel: channelId,
@@ -352,6 +363,20 @@ export function createSlackChannel(opts: SlackChannelOpts): SlackChannel {
 
     async setTyping(_channelId: string, _isTyping: boolean) {
       // Slack does not expose a public typing indicator API for bots.
+    },
+
+    async postEphemeral(
+      channelId: string,
+      userId: string,
+      text: string,
+      blocks?: unknown[],
+    ) {
+      await app.client.chat.postEphemeral({
+        channel: channelId,
+        user: userId,
+        text,
+        ...(blocks?.length ? { blocks } : {}),
+      });
     },
 
     async discoverChannels() {
