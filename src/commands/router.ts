@@ -10,6 +10,10 @@
  *   @kraken members
  *   @kraken whoami
  *   @kraken set mode <preset>
+ *   @kraken show prompts [workflow]
+ *   @kraken show prompt <workflow> <name>
+ *   @kraken show templates [workflow]
+ *   @kraken show template <workflow> <name>
  */
 
 import {
@@ -19,6 +23,12 @@ import {
 } from './membership.js';
 import { handleWhoami } from './whoami.js';
 import { handleSetMode } from './mode.js';
+import {
+  handleShowPrompts,
+  handleShowPrompt,
+  handleShowTemplates,
+  handleShowTemplate,
+} from './prompts.js';
 import { logger } from '../logger.js';
 
 export interface CommandContext {
@@ -62,7 +72,7 @@ function parseCommand(text: string): ParsedCommand | null {
 
   // Match command patterns
   const match = cleaned.match(
-    /^(add|remove|members|whoami|set\s+mode|who(?:'s|'s|\s+is|\s+are|am\s+i)?|list\s+members?|make)\s*(.*)/i,
+    /^(add|remove|members|whoami|set\s+mode|who(?:'s|'s|\s+is|\s+are|am\s+i)?|list\s+members?|make|show\s+prompts?|show\s+templates?)\s*(.*)/i,
   );
 
   if (!match) return null;
@@ -81,6 +91,11 @@ function parseCommand(text: string): ParsedCommand | null {
     // "make @user a member" → add
     command = 'add';
   }
+  // Normalize "show prompts" vs "show prompt" (singular = detail view)
+  if (/^show-prompts$/.test(command)) command = 'show-prompts';
+  if (/^show-prompt$/.test(command)) command = 'show-prompt';
+  if (/^show-templates$/.test(command)) command = 'show-templates';
+  if (/^show-template$/.test(command)) command = 'show-template';
 
   return { command, args, rawArgs };
 }
@@ -137,6 +152,22 @@ export async function handleCommand(
 
       case 'set-mode':
         await handleSetMode(parsed.args, ctx);
+        break;
+
+      case 'show-prompts':
+        await handleShowPrompts(parsed.args, ctx);
+        break;
+
+      case 'show-prompt':
+        await handleShowPrompt(parsed.args, ctx);
+        break;
+
+      case 'show-templates':
+        await handleShowTemplates(parsed.args, ctx);
+        break;
+
+      case 'show-template':
+        await handleShowTemplate(parsed.args, ctx);
         break;
 
       default:
