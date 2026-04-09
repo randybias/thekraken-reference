@@ -97,6 +97,70 @@ const channels: Channel[] = [];
 const queue = new GroupQueue();
 
 /**
+ * Per-token MCP session cache. The MCP server (Streamable HTTP transport)
+ * requires an `initialize` handshake before `tools/call`. Each unique
+ * auth token gets its own session ID.
+ */
+const mcpSessions = new Map<string, string>();
+
+async function mcpInitSession(token: string): Promise<string> {
+  const cacheKey = token || '__anonymous__';
+  const existing = mcpSessions.get(cacheKey);
+  if (existing) return existing;
+
+  const response = await fetch(TENTACULAR_MCP_URL, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      method: 'initialize',
+      params: {
+        protocolVersion: '2024-11-05',
+        capabilities: {},
+        clientInfo: { name: 'thekraken', version: '0.9.0' },
+      },
+      id: crypto.randomUUID(),
+    }),
+  });
+
+  if (!response.ok) {
+    const body = await response.text();
+    throw new Error(`MCP initialize failed (${response.status}): ${body}`);
+  }
+
+  const sessionId = response.headers.get('mcp-session-id');
+  if (!sessionId) {
+    throw new Error('MCP server did not return mcp-session-id header');
+  }
+
+  // Drain the response body (SSE stream) to extract the JSON result
+  await response.text();
+
+  mcpSessions.set(cacheKey, sessionId);
+  logger.debug({ sessionId }, 'MCP session initialized');
+  return sessionId;
+}
+
+/**
+ * Parse a Streamable HTTP (SSE) response from the MCP server.
+ * The response body contains `event: message\ndata: {...}\n\n` lines.
+ */
+function parseSseResponse(
+  body: string,
+): { error?: { message: string }; result?: { content?: Array<{ text: string }> } } {
+  for (const line of body.split('\n')) {
+    if (line.startsWith('data: ')) {
+      return JSON.parse(line.slice(6));
+    }
+  }
+  // Try parsing the whole body as JSON (non-SSE fallback)
+  return JSON.parse(body);
+}
+
+/**
  * Make a direct MCP call using the user's token (or bot token as fallback).
  * Used for authz checks, commands, and channel event handling.
  */
@@ -109,11 +173,22 @@ async function mcpCall(
     throw new Error('TENTACULAR_MCP_URL not configured');
   }
 
+  const token = userToken || '';
+  let sessionId: string;
+  try {
+    sessionId = await mcpInitSession(token);
+  } catch (err) {
+    // Clear cached session on init failure and retry once
+    mcpSessions.delete(token || '__anonymous__');
+    sessionId = await mcpInitSession(token);
+  }
+
   const response = await fetch(TENTACULAR_MCP_URL, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      ...(userToken ? { Authorization: `Bearer ${userToken}` } : {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      'mcp-session-id': sessionId,
     },
     body: JSON.stringify({
       jsonrpc: '2.0',
@@ -123,10 +198,15 @@ async function mcpCall(
     }),
   });
 
-  const json = (await response.json()) as {
-    error?: { message: string };
-    result?: { content?: Array<{ text: string }> };
-  };
+  const body = await response.text();
+
+  if (!response.ok) {
+    // Session may have expired — clear cache and throw
+    mcpSessions.delete(token || '__anonymous__');
+    throw new Error(`MCP call failed (${response.status}): ${body}`);
+  }
+
+  const json = parseSseResponse(body);
 
   if (json.error) throw new Error(json.error.message);
   const text = json.result?.content?.[0]?.text;
@@ -953,10 +1033,7 @@ async function main(): Promise<void> {
 
   // Build a bound mcpCall for bot-level operations (drift, channel events).
   // Uses OIDC client_credentials grant — the bot authenticates as itself.
-  const botMcpCall = async (
-    tool: string,
-    params: Record<string, unknown>,
-  ) => {
+  const botMcpCall = async (tool: string, params: Record<string, unknown>) => {
     const token = await getServiceToken();
     return mcpCall(tool, params, token);
   };
