@@ -71,14 +71,20 @@ describe('# Header (level 1)', () => {
   });
 
   it('uses plain_text element', () => {
-    const b = firstBlock('# Hello World') as { type: 'header'; text: { type: string; text: string } };
+    const b = firstBlock('# Hello World') as {
+      type: 'header';
+      text: { type: string; text: string };
+    };
     expect(b.text.type).toBe('plain_text');
     expect(b.text.text).toBe('Hello World');
   });
 
   it('truncates header text at 150 chars', () => {
     const long = 'A'.repeat(160);
-    const b = firstBlock(`# ${long}`) as { type: 'header'; text: { text: string } };
+    const b = firstBlock(`# ${long}`) as {
+      type: 'header';
+      text: { text: string };
+    };
     expect(b.text.text.length).toBeLessThanOrEqual(150);
     expect(b.text.text.endsWith('...')).toBe(true);
   });
@@ -86,7 +92,10 @@ describe('# Header (level 1)', () => {
 
 describe('## Header (level 2)', () => {
   it('produces a section block with bold mrkdwn', () => {
-    const b = firstBlock('## Sub Header') as { type: 'section'; text: { type: string; text: string } };
+    const b = firstBlock('## Sub Header') as {
+      type: 'section';
+      text: { type: string; text: string };
+    };
     expect(b.type).toBe('section');
     expect(b.text.type).toBe('mrkdwn');
     expect(b.text.text).toContain('*Sub Header*');
@@ -95,7 +104,10 @@ describe('## Header (level 2)', () => {
 
 describe('### Header (level 3)', () => {
   it('produces a section block', () => {
-    const b = firstBlock('### Sub Sub') as { type: 'section'; text: { type: string; text: string } };
+    const b = firstBlock('### Sub Sub') as {
+      type: 'section';
+      text: { type: string; text: string };
+    };
     expect(b.type).toBe('section');
     expect(b.text.type).toBe('mrkdwn');
   });
@@ -114,7 +126,10 @@ describe('Fenced code block', () => {
   it('contains a rich_text_preformatted element', () => {
     const b = firstBlock('```\nconst x = 1;\n```') as {
       type: 'rich_text';
-      elements: Array<{ type: string; elements: Array<{ type: string; text: string }> }>;
+      elements: Array<{
+        type: string;
+        elements: Array<{ type: string; text: string }>;
+      }>;
     };
     expect(b.elements[0].type).toBe('rich_text_preformatted');
     expect(b.elements[0].elements[0].text).toContain('const x = 1;');
@@ -123,7 +138,10 @@ describe('Fenced code block', () => {
   it('handles code blocks with a language specifier', () => {
     const b = firstBlock('```typescript\nconst x: number = 1;\n```') as {
       type: 'rich_text';
-      elements: Array<{ type: string; elements: Array<{ type: string; text: string }> }>;
+      elements: Array<{
+        type: string;
+        elements: Array<{ type: string; text: string }>;
+      }>;
     };
     expect(b.type).toBe('rich_text');
     expect(b.elements[0].elements[0].text).toContain('const x: number = 1;');
@@ -133,7 +151,10 @@ describe('Fenced code block', () => {
     const md = '```\nline1\nline2\nline3\n```';
     const b = firstBlock(md) as {
       type: 'rich_text';
-      elements: Array<{ type: string; elements: Array<{ type: string; text: string }> }>;
+      elements: Array<{
+        type: string;
+        elements: Array<{ type: string; text: string }>;
+      }>;
     };
     const text = b.elements[0].elements[0].text;
     expect(text).toContain('line1');
@@ -155,26 +176,37 @@ describe('2-column table', () => {
   it('produces section blocks with fields', () => {
     const b = blocks(md);
     expect(b.length).toBeGreaterThan(0);
-    const section = b[0] as { type: 'section'; fields?: Array<{ type: string; text: string }> };
+    const section = b[0] as {
+      type: 'section';
+      fields?: Array<{ type: string; text: string }>;
+    };
     expect(section.type).toBe('section');
     expect(section.fields).toBeDefined();
   });
 
   it('bolds header cells', () => {
     const b = blocks(md);
-    const section = b[0] as { type: 'section'; fields: Array<{ type: string; text: string }> };
+    const section = b[0] as {
+      type: 'section';
+      fields: Array<{ type: string; text: string }>;
+    };
     expect(section.fields[0].text).toContain('*Name*');
     expect(section.fields[1].text).toContain('*Value*');
   });
 
   it('uses mrkdwn type for all fields', () => {
     const b = blocks(md);
-    const section = b[0] as { type: 'section'; fields: Array<{ type: string; text: string }> };
+    const section = b[0] as {
+      type: 'section';
+      fields: Array<{ type: string; text: string }>;
+    };
     section.fields.forEach((f) => expect(f.type).toBe('mrkdwn'));
   });
 
   it('splits into multiple section blocks when rows exceed 5', () => {
-    const rows = Array.from({ length: 12 }, (_, i) => `| r${i} | v${i} |`).join('\n');
+    const rows = Array.from({ length: 12 }, (_, i) => `| r${i} | v${i} |`).join(
+      '\n',
+    );
     const md = `| Name | Value |\n|------|-------|\n${rows}`;
     const b = blocks(md);
     expect(b.length).toBeGreaterThan(1);
@@ -207,7 +239,10 @@ describe('3+ column table', () => {
   it('renders columns in preformatted text', () => {
     const b = firstBlock(md) as {
       type: 'rich_text';
-      elements: Array<{ type: string; elements: Array<{ type: string; text: string }> }>;
+      elements: Array<{
+        type: string;
+        elements: Array<{ type: string; text: string }>;
+      }>;
     };
     const text = b.elements[0].elements[0].text;
     expect(text).toContain('Name');
@@ -219,7 +254,10 @@ describe('3+ column table', () => {
   it('aligns columns with spaces', () => {
     const b = firstBlock(md) as {
       type: 'rich_text';
-      elements: Array<{ type: string; elements: Array<{ type: string; text: string }> }>;
+      elements: Array<{
+        type: string;
+        elements: Array<{ type: string; text: string }>;
+      }>;
     };
     const lines = b.elements[0].elements[0].text.split('\n');
     // Each line should have the same total length (padded)
@@ -455,6 +493,49 @@ describe('Edge cases', () => {
   it('handles table with inconsistent column counts', () => {
     const md = '| A | B | C |\n|---|---|---|\n| 1 | 2 |\n| 3 |';
     expect(() => formatAgentResponse(md)).not.toThrow();
+  });
+
+  it('renders unterminated code fence as preformatted (truncated response)', () => {
+    const md = '```typescript\nconst x = 1;\nconst y = 2;';
+    const result = formatAgentResponse(md);
+    const b = result.blocks[0] as {
+      type: 'rich_text';
+      elements: Array<{
+        type: string;
+        elements: Array<{ type: string; text: string }>;
+      }>;
+    };
+    expect(b.type).toBe('rich_text');
+    expect(b.elements[0].type).toBe('rich_text_preformatted');
+    expect(b.elements[0].elements[0].text).toContain('const x = 1;');
+  });
+
+  it('renders unterminated code fence with no content as preformatted', () => {
+    const md = 'Some text\n```';
+    const result = formatAgentResponse(md);
+    const types = result.blocks.map((b) => b.type);
+    expect(types).toContain('rich_text');
+  });
+
+  it('falls back to paragraph when pipe-prefixed lines have no separator row', () => {
+    const md = '| not | a | table\n| just | pipe | text';
+    const result = formatAgentResponse(md);
+    // No fields property (table rendering); only plain sections
+    for (const b of result.blocks) {
+      const s = b as { type: string; fields?: unknown };
+      expect(s.fields).toBeUndefined();
+    }
+    expect(result.blocks.some((b) => b.type === 'section')).toBe(true);
+  });
+
+  it('treats pipe-prefixed line followed by data row (no separator) as paragraph', () => {
+    // Second line is another data row, not a |---|---| separator
+    const md = '| col1 | col2 |\n| data | row  |';
+    const result = formatAgentResponse(md);
+    for (const b of result.blocks) {
+      const s = b as { type: string; fields?: unknown };
+      expect(s.fields).toBeUndefined();
+    }
   });
 
   it('handles very long single line without crashing', () => {

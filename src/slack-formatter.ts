@@ -144,18 +144,35 @@ function parseMarkdown(markdown: string): Segment[] {
     }
 
     // --- Table ---
-    // A table starts with | and the next non-empty line should be a separator row
+    // A table starts with | and must have a proper separator row on line 2
+    // (e.g. |---|---|). If no valid separator, fall back to paragraph lines.
     if (line.startsWith('|')) {
-      flushParagraph();
-      // Collect all table lines
-      const tableLines: string[] = [];
-      while (i < lines.length && lines[i].startsWith('|')) {
-        tableLines.push(lines[i]);
+      const separatorLine = lines[i + 1];
+      const hasSeparator =
+        separatorLine !== undefined &&
+        separatorLine.startsWith('|') &&
+        /^\|[\s|:-]+\|/.test(separatorLine);
+
+      if (hasSeparator) {
+        flushParagraph();
+        const tableLines: string[] = [];
+        while (i < lines.length && lines[i].startsWith('|')) {
+          tableLines.push(lines[i]);
+          i++;
+        }
+        const tableSegment = parseTable(tableLines);
+        if (tableSegment) {
+          segments.push(tableSegment);
+        } else {
+          // parseTable rejected it — treat as paragraph lines
+          for (const tl of tableLines) {
+            paragraphLines.push(tl);
+          }
+        }
+      } else {
+        // No separator row — not a table, treat as paragraph text
+        paragraphLines.push(line);
         i++;
-      }
-      const tableSegment = parseTable(tableLines);
-      if (tableSegment) {
-        segments.push(tableSegment);
       }
       continue;
     }
@@ -164,10 +181,7 @@ function parseMarkdown(markdown: string): Segment[] {
     if (/^(\s*[-*]\s|\s*\d+\.\s)/.test(line)) {
       flushParagraph();
       const listItems: string[] = [];
-      while (
-        i < lines.length &&
-        /^(\s*[-*]\s|\s*\d+\.\s)/.test(lines[i])
-      ) {
+      while (i < lines.length && /^(\s*[-*]\s|\s*\d+\.\s)/.test(lines[i])) {
         listItems.push(lines[i]);
         i++;
       }
@@ -187,8 +201,8 @@ function parseMarkdown(markdown: string): Segment[] {
     i++;
   }
 
-  // If code block was never closed, emit what we have
-  if (inCode && codeLines.length > 0) {
+  // If code block was never closed (truncated response), emit what we have
+  if (inCode) {
     segments.push({ type: 'code', lang: codeLang, lines: codeLines });
   }
 
@@ -211,7 +225,11 @@ function parseTable(tableLines: string[]): TableSegment | null {
   const headers = parseRow(tableLines[0]);
   if (headers.length === 0) return null;
 
-  // Second line should be separator (---|---) — skip it
+  // Second line must be a separator row (---|---); reject if not
+  const sep = tableLines[1];
+  if (!sep || !/^\|[\s|:-]+\|/.test(sep)) return null;
+
+  // Skip separator, parse data rows
   const dataLines = tableLines.slice(2);
   const rows: string[][] = dataLines.map(parseRow);
 
@@ -386,11 +404,7 @@ function buildWideTableBlock(headers: string[], rows: string[][]): KnownBlock {
   }
 
   const separator = colWidths.map((w) => '-'.repeat(w)).join('  ');
-  const lines = [
-    formatRow(headers),
-    separator,
-    ...rows.map(formatRow),
-  ];
+  const lines = [formatRow(headers), separator, ...rows.map(formatRow)];
 
   return buildRichTextPreformatted(lines.join('\n'));
 }
