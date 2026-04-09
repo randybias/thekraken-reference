@@ -553,7 +553,7 @@ async function processGroupMessages(slotKey: string): Promise<boolean> {
       threadTs: replyThreadTs,
       senderEmail: userEmail,
       senderSlackId: slackUserId ?? 'unknown',
-      enclaveName: group.name,
+      enclaveName: resolvedEnclave ?? group.name,
       mcpCall: userMcpCall,
       sendMessage: (text) => channel.sendMessage(chatJid, text, replyThreadTs),
       resolveEmail: (uid) =>
@@ -588,7 +588,7 @@ async function processGroupMessages(slotKey: string): Promise<boolean> {
 
     const decision = await checkAccess(
       userEmail,
-      group.name,
+      resolvedEnclave ?? group.name,
       operation,
       userMcpCall,
     );
