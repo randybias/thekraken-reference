@@ -47,9 +47,21 @@ const server = new McpServer({
 
 server.tool(
   'send_message',
-  "Send a message to the Slack channel or thread immediately while you're still running. Use this for progress updates or to send multiple messages. You can call this multiple times.",
+  "Send a message to the Slack channel or thread immediately while you're still running. Use this for progress updates or to send multiple messages. You can call this multiple times. For structured data (enclave lists, workflow status, health summaries), pass card_type and card_data to render a native Block Kit card instead of plain text.",
   {
     text: z.string().describe('The message text to send'),
+    card_type: z
+      .enum(['enclave_list', 'workflow_status', 'health'])
+      .optional()
+      .describe(
+        'Optional: render a structured Block Kit card instead of plain text. One of: enclave_list, workflow_status, health',
+      ),
+    card_data: z
+      .string()
+      .optional()
+      .describe(
+        'JSON string with structured data for the card (required when card_type is set)',
+      ),
   },
   async (args) => {
     const data = {
@@ -59,6 +71,8 @@ server.tool(
       threadTs,
       groupFolder,
       timestamp: new Date().toISOString(),
+      ...(args.card_type ? { card_type: args.card_type } : {}),
+      ...(args.card_data ? { card_data: args.card_data } : {}),
     };
 
     writeIpcFile(MESSAGES_DIR, data);
