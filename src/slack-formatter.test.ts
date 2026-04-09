@@ -223,7 +223,9 @@ describe('2-column table', () => {
   it('no section block ever has more than 10 fields', () => {
     // 12 data rows: first block has 2 headers + 4 data rows = 10 fields,
     // remaining blocks have 5 data rows = 10 fields each.
-    const rows = Array.from({ length: 12 }, (_, i) => `| r${i} | v${i} |`).join('\n');
+    const rows = Array.from({ length: 12 }, (_, i) => `| r${i} | v${i} |`).join(
+      '\n',
+    );
     const md = `| Name | Value |\n|------|-------|\n${rows}`;
     const b = blocks(md);
     for (const block of b) {

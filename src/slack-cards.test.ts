@@ -619,7 +619,9 @@ describe('workflowStatusCard status emoji coverage', () => {
     const fieldSection = result.blocks.find(
       (b) => b.type === 'section' && 'fields' in b,
     ) as { type: string; fields: { type: string; text: string }[] } | undefined;
-    return fieldSection?.fields?.find((f) => f.text.includes('Status'))?.text ?? '';
+    return (
+      fieldSection?.fields?.find((f) => f.text.includes('Status'))?.text ?? ''
+    );
   }
 
   it('uses green emoji for ready status', () => {

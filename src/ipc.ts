@@ -13,7 +13,12 @@ import { logger } from './logger.js';
 import { RegisteredGroup } from './types.js';
 
 export interface IpcDeps {
-  sendMessage: (jid: string, text: string, threadTs?: string, blocks?: unknown[]) => Promise<void>;
+  sendMessage: (
+    jid: string,
+    text: string,
+    threadTs?: string,
+    blocks?: unknown[],
+  ) => Promise<void>;
   registeredGroups: () => Record<string, RegisteredGroup>;
   registerGroup: (jid: string, group: RegisteredGroup) => void;
   syncGroups: (force: boolean) => Promise<void>;
@@ -119,14 +124,22 @@ export function startIpcWatcher(deps: IpcDeps): void {
                   isMain ||
                   (targetGroup && targetGroup.folder === sourceGroup)
                 ) {
-                  let result: { blocks: unknown[]; text: string; overflow?: unknown[][] };
+                  let result: {
+                    blocks: unknown[];
+                    text: string;
+                    overflow?: unknown[][];
+                  };
                   if (data.card_type && data.card_data) {
                     try {
                       const cardData = JSON.parse(data.card_data);
                       result = buildCard(data.card_type, cardData);
                     } catch (_err) {
                       logger.warn(
-                        { chatJid: data.chatJid, sourceGroup, cardType: data.card_type },
+                        {
+                          chatJid: data.chatJid,
+                          sourceGroup,
+                          cardType: data.card_type,
+                        },
                         'Failed to parse card_data, falling back to generic formatter',
                       );
                       result = formatAgentResponse(data.text);
@@ -151,7 +164,11 @@ export function startIpcWatcher(deps: IpcDeps): void {
                     }
                   }
                   logger.info(
-                    { chatJid: data.chatJid, sourceGroup, cardType: data.card_type },
+                    {
+                      chatJid: data.chatJid,
+                      sourceGroup,
+                      cardType: data.card_type,
+                    },
                     'IPC message sent',
                   );
                 } else {
