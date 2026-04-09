@@ -598,4 +598,111 @@ describe('buildCard', () => {
       expect(buildCard(type, data).text.length).toBeGreaterThan(0);
     }
   });
+
+  it('falls back gracefully when health data causes TypeError', () => {
+    // Pass null as health data to trigger TypeError in healthCard
+    const result = buildCard('health', null);
+    expect(result.blocks.length).toBeGreaterThan(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Status emoji coverage (additional statuses)
+// ---------------------------------------------------------------------------
+
+describe('workflowStatusCard status emoji coverage', () => {
+  function statusFieldText(status: string): string {
+    const result = workflowStatusCard(
+      [{ name: 'wf', status, ready: false, version: '1.0', age: '1m' }],
+      'test',
+    );
+    const fieldSection = result.blocks.find(
+      (b) => b.type === 'section' && 'fields' in b,
+    ) as { type: string; fields: { type: string; text: string }[] } | undefined;
+    return fieldSection?.fields?.find((f) => f.text.includes('Status'))?.text ?? '';
+  }
+
+  it('uses green emoji for ready status', () => {
+    expect(statusFieldText('ready')).toContain(':large_green_circle:');
+  });
+
+  it('uses yellow emoji for degraded status', () => {
+    expect(statusFieldText('degraded')).toContain(':large_yellow_circle:');
+  });
+
+  it('uses yellow emoji for warning status', () => {
+    expect(statusFieldText('warning')).toContain(':large_yellow_circle:');
+  });
+
+  it('uses red emoji for error status', () => {
+    expect(statusFieldText('error')).toContain(':red_circle:');
+  });
+
+  it('uses red emoji for down status', () => {
+    expect(statusFieldText('down')).toContain(':red_circle:');
+  });
+
+  it('uses white circle for stopped status', () => {
+    expect(statusFieldText('stopped')).toContain(':white_circle:');
+  });
+
+  it('uses white circle for unknown status', () => {
+    expect(statusFieldText('unknown')).toContain(':white_circle:');
+  });
+
+  it('uses white circle for unrecognized status', () => {
+    expect(statusFieldText('initializing')).toContain(':white_circle:');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// healthCard degraded emoji
+// ---------------------------------------------------------------------------
+
+describe('healthCard degraded emoji', () => {
+  it('renders yellow emoji for degraded count', () => {
+    const result = healthCard(sampleHealth);
+    const fieldSection = result.blocks.find(
+      (b) => b.type === 'section' && 'fields' in b,
+    ) as { type: string; fields: { type: string; text: string }[] } | undefined;
+    const degradedField = fieldSection?.fields?.find((f) =>
+      f.text.includes('Degraded'),
+    );
+    expect(degradedField?.text).toContain(':large_yellow_circle:');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// enclaveListCard mixed role summary line
+// ---------------------------------------------------------------------------
+
+describe('enclaveListCard mixed owner+member summary', () => {
+  it('shows both owned and member counts in summary', () => {
+    const result = enclaveListCard(sampleEnclaves);
+    const sectionTexts = result.blocks
+      .filter((b) => b.type === 'section')
+      .map((b) =>
+        'text' in b && b.text && 'text' in b.text ? b.text.text : '',
+      );
+    const summary = sectionTexts.find(
+      (t) => t.includes('owned by you') && t.includes('as member'),
+    );
+    expect(summary).toBeTruthy();
+  });
+
+  it('shows only owned when all enclaves are owned', () => {
+    const allOwned: EnclaveInfo[] = [
+      { name: 'a', platform: 'gke', members: [], role: 'owner' },
+      { name: 'b', platform: 'gke', members: [], role: 'owner' },
+    ];
+    const result = enclaveListCard(allOwned);
+    const sectionTexts = result.blocks
+      .filter((b) => b.type === 'section')
+      .map((b) =>
+        'text' in b && b.text && 'text' in b.text ? b.text.text : '',
+      );
+    const summary = sectionTexts.find((t) => t.includes('owned by you'));
+    expect(summary).toBeTruthy();
+    expect(summary).not.toContain('as member');
+  });
 });
