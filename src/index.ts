@@ -25,6 +25,7 @@ import {
   initDatabase,
   setRegisteredGroup,
   setRouterState,
+  updateGroupEnclave,
   setSession,
   setThreadSession,
   touchThreadSession,
@@ -457,13 +458,60 @@ async function processGroupMessages(slotKey: string): Promise<boolean> {
   let hadError = false;
   let outputSentToUser = false;
 
+  // Resolve verified enclave name from K8s (not from group.name)
+  let resolvedEnclave: string | null = null;
+  if (!isDM && TENTACULAR_MCP_URL) {
+    const userMcpCallForLookup = (
+      tool: string,
+      params: Record<string, unknown>,
+    ) => mcpCall(tool, params, userToken);
+    try {
+      resolvedEnclave =
+        (await resolveEnclaveForChannel(
+          chatJid,
+          group.enclaveName,
+          userMcpCallForLookup,
+        )) ?? null;
+      // Update DB if enclave changed or was first resolved
+      if (resolvedEnclave && resolvedEnclave !== group.enclaveName) {
+        updateGroupEnclave(chatJid, resolvedEnclave);
+        registeredGroups[chatJid] = { ...group, enclaveName: resolvedEnclave };
+      }
+    } catch (err) {
+      logger.warn({ chatJid, err }, 'Enclave resolution failed, using cached');
+      resolvedEnclave = group.enclaveName ?? null;
+    }
+    if (!resolvedEnclave) {
+      // Channel not bound to any enclave — tell user and stop
+      await channel.sendMessage(
+        chatJid,
+        "This channel isn't linked to an enclave yet. Ask a platform admin to provision one, or create a new channel and invite me.",
+        replyThreadTs,
+      );
+      lastAgentTimestamp[cursorKey] =
+        missedMessages[missedMessages.length - 1].timestamp;
+      saveState();
+      return true;
+    }
+  } else if (isDM) {
+    resolvedEnclave = null; // DM mode — read-only cross-enclave
+  }
+
   // Resolve user context for the agent (email, channel name)
   let userContext: string | undefined;
   let userEmail: string | undefined;
   if (slackUserId && slackUserId !== 'unknown') {
     const parts: string[] = [];
-    parts.push(`Slack channel: #${group.name} (${chatJid})`);
-    parts.push(`Enclave name: ${group.name}`);
+    if (isDM) {
+      parts.push(`Mode: DM (read-only, cross-enclave)`);
+    } else {
+      parts.push(`Slack channel: #${group.name} (${chatJid})`);
+      parts.push(`Enclave: ${resolvedEnclave}`);
+      parts.push(`Namespace: ${resolvedEnclave}`);
+      parts.push(
+        `Mode: enclave-scoped (all operations restricted to this enclave)`,
+      );
+    }
     // Extract email from OIDC JWT access token (Keycloak includes email claim)
     if (userToken) {
       try {
@@ -505,7 +553,7 @@ async function processGroupMessages(slotKey: string): Promise<boolean> {
       threadTs: replyThreadTs,
       senderEmail: userEmail,
       senderSlackId: slackUserId ?? 'unknown',
-      enclaveName: group.name,
+      enclaveName: resolvedEnclave ?? group.name,
       mcpCall: userMcpCall,
       sendMessage: (text) => channel.sendMessage(chatJid, text, replyThreadTs),
       resolveEmail: (uid) =>
@@ -540,7 +588,7 @@ async function processGroupMessages(slotKey: string): Promise<boolean> {
 
     const decision = await checkAccess(
       userEmail,
-      group.name,
+      resolvedEnclave ?? group.name,
       operation,
       userMcpCall,
     );
@@ -569,6 +617,7 @@ async function processGroupMessages(slotKey: string): Promise<boolean> {
       userTokenExpiresAt,
       userEmail,
       userContext,
+      enclaveName: resolvedEnclave,
     },
     (handle) => {
       queue.registerHandle(slotKey, handle, group.folder);

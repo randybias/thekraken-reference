@@ -40,6 +40,10 @@ export interface RegisteredGroup {
   containerConfig?: ContainerConfig;
   requiresTrigger?: boolean; // Default: true for groups, false for solo chats
   isMain?: boolean; // True for the main control group (no trigger, elevated privileges)
+  /** Verified enclave name from K8s annotations. Null/undefined for DMs. */
+  enclaveName?: string;
+  /** ISO timestamp of last enclave verification against K8s. */
+  enclaveVerifiedAt?: string;
 }
 
 export interface NewMessage {

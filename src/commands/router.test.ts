@@ -324,3 +324,60 @@ describe('command responses use plain language', () => {
     if (msg) expect(msg).not.toMatch(JARGON_PATTERN);
   });
 });
+
+// Spec: prompt/template commands are recognized by router
+describe('prompt and template command routing', () => {
+  it('recognizes "show prompts" (no args)', async () => {
+    const ctx = makeCtx({
+      mcpCall: vi.fn().mockResolvedValue({ workflows: [] }),
+    });
+    const result = await handleCommand('<@U_BOT> show prompts', ctx);
+    expect(result).toBe(true);
+  });
+
+  it('recognizes "show prompts my-wf"', async () => {
+    const ctx = makeCtx({
+      mcpCall: vi.fn().mockResolvedValue({ prompts: [], templates: [] }),
+    });
+    const result = await handleCommand('<@U_BOT> show prompts my-wf', ctx);
+    expect(result).toBe(true);
+  });
+
+  it('recognizes "show prompt my-wf analysis-prompt"', async () => {
+    const ctx = makeCtx({
+      mcpCall: vi.fn().mockResolvedValue({ prompts: [], templates: [] }),
+    });
+    const result = await handleCommand(
+      '<@U_BOT> show prompt my-wf analysis-prompt',
+      ctx,
+    );
+    expect(result).toBe(true);
+  });
+
+  it('recognizes "show templates"', async () => {
+    const ctx = makeCtx({
+      mcpCall: vi.fn().mockResolvedValue({ workflows: [] }),
+    });
+    const result = await handleCommand('<@U_BOT> show templates', ctx);
+    expect(result).toBe(true);
+  });
+
+  it('recognizes "show template my-wf report-template"', async () => {
+    const ctx = makeCtx({
+      mcpCall: vi.fn().mockResolvedValue({ templates: [] }),
+    });
+    const result = await handleCommand(
+      '<@U_BOT> show template my-wf report-template',
+      ctx,
+    );
+    expect(result).toBe(true);
+  });
+
+  it('recognizes @kraken text prefix for prompt commands', async () => {
+    const ctx = makeCtx({
+      mcpCall: vi.fn().mockResolvedValue({ workflows: [] }),
+    });
+    const result = await handleCommand('@kraken show prompts', ctx);
+    expect(result).toBe(true);
+  });
+});
