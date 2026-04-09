@@ -351,19 +351,26 @@ function segmentToBlocks(segment: Segment): KnownBlock[] {
   }
 }
 
-// 2-column table: section blocks with fields (max 10 fields = 5 data rows per block)
+// 2-column table: section blocks with fields (max 10 fields per block).
+// The first block includes 2 header fields, so it can hold only 4 data rows
+// (2 + 4×2 = 10). Subsequent blocks have no header and hold 5 data rows (10).
 function buildTwoColumnTableBlocks(
   headers: string[],
   rows: string[][],
 ): KnownBlock[] {
   const blocks: KnownBlock[] = [];
-  const ROWS_PER_BLOCK = 5;
+  const ROWS_FIRST_BLOCK = 4; // 2 header fields + 4×2 = 10 total
+  const ROWS_PER_BLOCK = 5; // no header fields: 5×2 = 10 total
 
-  for (let start = 0; start < rows.length; start += ROWS_PER_BLOCK) {
-    const chunk = rows.slice(start, start + ROWS_PER_BLOCK);
+  let start = 0;
+  while (start < rows.length) {
+    const isFirst = start === 0;
+    const limit = isFirst ? ROWS_FIRST_BLOCK : ROWS_PER_BLOCK;
+    const chunk = rows.slice(start, start + limit);
+    start += limit;
     const fields = [
       // Header row (bold) only on the first block
-      ...(start === 0
+      ...(isFirst
         ? headers.map((h) => ({
             type: 'mrkdwn' as const,
             text: `*${translateToMrkdwn(h)}*`,

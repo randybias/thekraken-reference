@@ -219,6 +219,19 @@ describe('2-column table', () => {
     const s = b[0] as { type: 'section'; fields: Array<{ text: string }> };
     expect(s.fields.some((f) => f.text === 'a')).toBe(true);
   });
+
+  it('no section block ever has more than 10 fields', () => {
+    // 12 data rows: first block has 2 headers + 4 data rows = 10 fields,
+    // remaining blocks have 5 data rows = 10 fields each.
+    const rows = Array.from({ length: 12 }, (_, i) => `| r${i} | v${i} |`).join('\n');
+    const md = `| Name | Value |\n|------|-------|\n${rows}`;
+    const b = blocks(md);
+    for (const block of b) {
+      if (block.type === 'section' && 'fields' in block && block.fields) {
+        expect((block.fields as unknown[]).length).toBeLessThanOrEqual(10);
+      }
+    }
+  });
 });
 
 // ---------------------------------------------------------------------------
