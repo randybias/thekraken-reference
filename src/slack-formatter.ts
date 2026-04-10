@@ -357,7 +357,7 @@ function segmentToBlocks(segment: Segment): KnownBlock[] {
       if (headers.length === 2) {
         return buildTwoColumnTableBlocks(headers, rows);
       }
-      return [buildWideTableBlock(headers, rows)];
+      return buildWideTableBlocks(headers, rows);
     }
 
     case 'list': {
@@ -420,35 +420,41 @@ function buildTwoColumnTableBlocks(
   return blocks;
 }
 
-// 3+ column table: monospace preformatted block with aligned columns
-function buildWideTableBlock(headers: string[], rows: string[][]): KnownBlock {
-  // Strip markdown from all cells before computing widths and formatting,
-  // since preformatted blocks render everything literally.
-  const cleanHeaders = headers.map(stripMarkdownFormatting);
-  const cleanRows = rows.map((row) => row.map(stripMarkdownFormatting));
-  const allRows = [cleanHeaders, ...cleanRows];
+// 3+ column table: stacked entity cards using section blocks with fields.
+// Each row becomes a section where the first column is the title (bold)
+// and remaining columns are label:value field pairs. This renders
+// responsively on both desktop and mobile (fields stack on narrow screens).
+function buildWideTableBlocks(
+  headers: string[],
+  rows: string[][],
+): KnownBlock[] {
+  const blocks: KnownBlock[] = [];
 
-  // Compute column widths from clean text
-  const colWidths: number[] = cleanHeaders.map((_, colIdx) =>
-    Math.max(...allRows.map((row) => (row[colIdx] ?? '').length)),
-  );
+  for (const row of rows) {
+    // First column is the entity name (bold section text).
+    // Strip markdown first so we don't double-wrap bold markers.
+    const title = translateToMrkdwn(stripMarkdownFormatting(row[0] ?? ''));
 
-  function formatRow(row: string[]): string {
-    return row
-      .map((cell, idx) => (cell ?? '').padEnd(colWidths[idx] ?? 0))
-      .join('  ');
+    // Remaining columns become label:value fields (max 10 per section)
+    const fields: { type: 'mrkdwn'; text: string }[] = [];
+    for (let i = 1; i < headers.length && i < row.length; i++) {
+      const label = translateToMrkdwn(headers[i]);
+      const value = translateToMrkdwn(row[i] ?? '');
+      fields.push({ type: 'mrkdwn', text: `*${label}:* ${value}` });
+    }
+
+    if (fields.length > 0) {
+      blocks.push({
+        type: 'section',
+        text: { type: 'mrkdwn', text: `*${title}*` },
+        fields: fields.slice(0, 10),
+      });
+    } else {
+      blocks.push(buildSectionBlock(`*${title}*`));
+    }
   }
 
-  const separator = colWidths.map((w) => '-'.repeat(w)).join('  ');
-  const lines = [
-    formatRow(cleanHeaders),
-    separator,
-    ...cleanRows.map(formatRow),
-  ];
-
-  // buildRichTextPreformatted also calls stripMarkdownFormatting, but content
-  // is already clean at this point — the call is harmless (idempotent).
-  return buildRichTextPreformatted(lines.join('\n'));
+  return blocks;
 }
 
 // ---------------------------------------------------------------------------

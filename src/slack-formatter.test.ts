@@ -250,37 +250,33 @@ describe('3+ column table', () => {
 | Alice | 30 | Dev  |
 | Bob   | 25 | QA   |`;
 
-  it('produces a rich_text block', () => {
-    const b = firstBlock(md);
-    expect(b.type).toBe('rich_text');
+  it('produces section blocks (one per row)', () => {
+    const b = blocks(md);
+    expect(b.length).toBe(2);
+    expect(b[0].type).toBe('section');
+    expect(b[1].type).toBe('section');
   });
 
-  it('renders columns in preformatted text', () => {
-    const b = firstBlock(md) as {
-      type: 'rich_text';
-      elements: Array<{
-        type: string;
-        elements: Array<{ type: string; text: string }>;
-      }>;
-    };
-    const text = b.elements[0].elements[0].text;
-    expect(text).toContain('Name');
-    expect(text).toContain('Age');
-    expect(text).toContain('Role');
-    expect(text).toContain('Alice');
+  it('uses first column as bold title', () => {
+    const b = blocks(md);
+    const section = b[0] as { text: { text: string } };
+    expect(section.text.text).toBe('*Alice*');
   });
 
-  it('aligns columns with spaces', () => {
-    const b = firstBlock(md) as {
-      type: 'rich_text';
-      elements: Array<{
-        type: string;
-        elements: Array<{ type: string; text: string }>;
-      }>;
-    };
-    const lines = b.elements[0].elements[0].text.split('\n');
-    // Each line should have the same total length (padded)
-    expect(lines[0].length).toBeGreaterThanOrEqual(lines[2].length - 2);
+  it('uses remaining columns as label:value fields', () => {
+    const b = blocks(md);
+    const section = b[0] as { fields: { text: string }[] };
+    expect(section.fields).toHaveLength(2);
+    expect(section.fields[0].text).toBe('*Age:* 30');
+    expect(section.fields[1].text).toBe('*Role:* Dev');
+  });
+
+  it('renders all rows', () => {
+    const b = blocks(md);
+    const s1 = b[0] as { text: { text: string } };
+    const s2 = b[1] as { text: { text: string } };
+    expect(s1.text.text).toBe('*Alice*');
+    expect(s2.text.text).toBe('*Bob*');
   });
 });
 
@@ -614,14 +610,19 @@ describe('preformatted blocks strip markdown formatting', () => {
     expect(rt.elements[0].elements[0].text).toBe('my-service running');
   });
 
-  it('strips markdown from wide table cells', () => {
+  it('translates markdown in wide table entity cards', () => {
     const md =
       '| Name | Status | Age |\n|---|---|---|\n| **my-svc** | `running` | ~5d |';
     const b = blocks(md);
-    const rt = b[0] as { elements: { elements: { text: string }[] }[] };
-    const text = rt.elements[0].elements[0].text;
-    expect(text).toContain('my-svc');
-    expect(text).not.toContain('**');
-    expect(text).not.toContain('`');
+    // Wide table now produces section blocks with fields
+    const section = b[0] as {
+      text: { text: string };
+      fields: { text: string }[];
+    };
+    // First column is bold title — markdown stripped then wrapped in bold
+    expect(section.text.text).toBe('*my-svc*');
+    // Fields use header as label
+    expect(section.fields[0].text).toContain('Status');
+    expect(section.fields[1].text).toContain('Age');
   });
 });
