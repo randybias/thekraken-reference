@@ -250,7 +250,10 @@ async function discoverChromaUrl(
   // Fallback to env var
   if (CHROMA_BASE_URL) {
     chromaBaseUrl = CHROMA_BASE_URL;
-    logger.info({ chromaBaseUrl }, 'Using Chroma URL from CHROMA_BASE_URL env var');
+    logger.info(
+      { chromaBaseUrl },
+      'Using Chroma URL from CHROMA_BASE_URL env var',
+    );
   }
 }
 
@@ -1277,7 +1280,10 @@ async function main(): Promise<void> {
     await discoverChromaUrl(botMcpCall);
   } else if (CHROMA_BASE_URL) {
     chromaBaseUrl = CHROMA_BASE_URL;
-    logger.info({ chromaBaseUrl }, 'Using Chroma URL from CHROMA_BASE_URL env var (no MCP configured)');
+    logger.info(
+      { chromaBaseUrl },
+      'Using Chroma URL from CHROMA_BASE_URL env var (no MCP configured)',
+    );
   }
 
   startSchedulerLoop({
