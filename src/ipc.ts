@@ -21,6 +21,7 @@ export interface IpcDeps {
   ) => Promise<void>;
   registeredGroups: () => Record<string, RegisteredGroup>;
   registerGroup: (jid: string, group: RegisteredGroup) => void;
+  getChromaBaseUrl: () => string;
   syncGroups: (force: boolean) => Promise<void>;
   getAvailableGroups: () => AvailableGroup[];
   writeGroupsSnapshot: (
@@ -132,7 +133,7 @@ export function startIpcWatcher(deps: IpcDeps): void {
                   if (data.card_type && data.card_data) {
                     try {
                       const cardData = JSON.parse(data.card_data);
-                      result = buildCard(data.card_type, cardData);
+                      result = buildCard(data.card_type, cardData, deps.getChromaBaseUrl() || undefined);
                     } catch (_err) {
                       logger.warn(
                         {

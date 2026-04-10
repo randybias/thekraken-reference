@@ -74,6 +74,7 @@ import { handleCommand } from './commands/router.js';
 import { startDriftDetection } from './drift.js';
 import {
   AUTHZ_ENABLED,
+  CHROMA_BASE_URL,
   TENTACULAR_MCP_URL,
   DRIFT_DETECTION_INTERVAL_MS,
   DRIFT_MAX_CHANNELS_PER_CYCLE,
@@ -97,6 +98,9 @@ let messageLoopRunning = false;
 
 const channels: Channel[] = [];
 const queue = new GroupQueue();
+
+/** Chroma UI base URL — discovered from MCP platform_config or CHROMA_BASE_URL env var. */
+let chromaBaseUrl: string = '';
 
 /**
  * Per-token MCP session cache. The MCP server (Streamable HTTP transport)
@@ -218,6 +222,35 @@ async function mcpCall(
     return JSON.parse(text);
   } catch {
     return text;
+  }
+}
+
+/**
+ * Discover the Chroma UI URL from the MCP server's platform_config tool.
+ * Falls back to the CHROMA_BASE_URL env var if MCP is unreachable.
+ */
+async function discoverChromaUrl(
+  botMcpCallFn: (
+    tool: string,
+    params: Record<string, unknown>,
+  ) => Promise<unknown>,
+): Promise<void> {
+  try {
+    const result = (await botMcpCallFn('platform_config', {})) as {
+      chroma_url?: string;
+    };
+    if (result?.chroma_url) {
+      chromaBaseUrl = result.chroma_url;
+      logger.info({ chromaBaseUrl }, 'Discovered Chroma URL from MCP');
+      return;
+    }
+  } catch (err) {
+    logger.warn({ err }, 'Could not discover platform config from MCP');
+  }
+  // Fallback to env var
+  if (CHROMA_BASE_URL) {
+    chromaBaseUrl = CHROMA_BASE_URL;
+    logger.info({ chromaBaseUrl }, 'Using Chroma URL from CHROMA_BASE_URL env var');
   }
 }
 
@@ -1239,6 +1272,14 @@ async function main(): Promise<void> {
     driftStop = drift.stop;
   }
 
+  // Discover Chroma URL for deep-link buttons in Slack cards
+  if (TENTACULAR_MCP_URL) {
+    await discoverChromaUrl(botMcpCall);
+  } else if (CHROMA_BASE_URL) {
+    chromaBaseUrl = CHROMA_BASE_URL;
+    logger.info({ chromaBaseUrl }, 'Using Chroma URL from CHROMA_BASE_URL env var (no MCP configured)');
+  }
+
   startSchedulerLoop({
     registeredGroups: () => registeredGroups,
     getSessions: () => sessions,
@@ -1265,6 +1306,7 @@ async function main(): Promise<void> {
     },
     registeredGroups: () => registeredGroups,
     registerGroup,
+    getChromaBaseUrl: () => chromaBaseUrl,
     syncGroups: async (_force: boolean) => {
       // Slack channels are registered via IPC register_group, no sync needed
     },
