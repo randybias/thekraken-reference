@@ -44,6 +44,9 @@ export const MAX_CONCURRENT_AGENTS = Math.max(
 export const TENTACULAR_MCP_URL =
   process.env.TENTACULAR_MCP_URL || envConfig.TENTACULAR_MCP_URL || '';
 
+// Chroma UI base URL (fallback when MCP platform_config is unavailable)
+export const CHROMA_BASE_URL = process.env.CHROMA_BASE_URL || '';
+
 function escapeRegex(str: string): string {
   return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
