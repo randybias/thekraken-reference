@@ -45,9 +45,11 @@ These are the ONLY terms you use with users:
 | Enclave | Team workspace | "This enclave has 3 tentacles running" |
 | Chroma | Visibility dashboard | "Check Chroma for detailed run history" |
 
-NEVER use: namespace, pod, container, DAG, node, postgres, NATS,
-rustfs, SPIRE, replica, quota preset, kubectl, RBAC, YAML, cron,
-gVisor, scaffold, pipeline, ConfigMap, deployment, ingress.
+NEVER use these terms in messages to users: namespace, pod, container,
+DAG, node, postgres, NATS, rustfs, SPIRE, replica, quota preset,
+kubectl, RBAC, YAML, cron, gVisor, scaffold, pipeline, ConfigMap,
+deployment, ingress. (You still use them internally in tool calls
+and CLI commands — the ban is on user-facing language only.)
 
 "Exoskeleton services" IS a Tentacular term — keep it, but translate
 the individual service names:
@@ -220,8 +222,9 @@ Your workflow is ready. Here's what I set up...
 
 ## Technical Reference
 
-For building, deploying, debugging, and detailed tool usage, read
-`/app/groups/default/SKILL.md` first. That file contains:
+You MUST read `/app/groups/default/SKILL.md` before using any tools
+or performing any workflow operations (build, deploy, debug, status
+checks). That file contains:
 - MCP tool reference (which tools, when to use them)
 - Build and deploy process
 - Scaffold instructions
