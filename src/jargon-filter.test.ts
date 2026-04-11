@@ -342,6 +342,26 @@ describe('filterNarration — third-person narration', () => {
     const input = "I'll check that for you.";
     expect(filterNarration(input)).toBe(input);
   });
+
+  it('does not strip "I have N workflows running" — legitimate user-facing reply', () => {
+    const input = 'I have 3 workflows running for you.';
+    expect(filterNarration(input)).toBe(input);
+  });
+
+  it('does not strip "Let me check" — direct address, not narration', () => {
+    const input = 'Let me check on that for you.';
+    expect(filterNarration(input)).toBe(input);
+  });
+
+  it('strips "I have informed the user" — narration verb pattern', () => {
+    const input = 'I have informed the user about the enclave status.';
+    expect(filterNarration(input)).toBe('');
+  });
+
+  it('strips "I\'ve provided a summary" — narration verb pattern', () => {
+    const input = "I've provided a summary of the running workflows.";
+    expect(filterNarration(input)).toBe('');
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -367,5 +387,20 @@ describe('filterNarration — emoji signatures', () => {
   it('preserves text with no trailing emoji', () => {
     const input = 'Everything looks good.';
     expect(filterNarration(input)).toBe(input);
+  });
+
+  it('preserves trailing status emoji :green_circle:', () => {
+    const input = 'All healthy :green_circle:';
+    expect(filterNarration(input)).toBe(input);
+  });
+
+  it('preserves trailing status emoji :red_circle:', () => {
+    const input = 'Status: :red_circle:';
+    expect(filterNarration(input)).toBe(input);
+  });
+
+  it('strips trailing :wave: signature emoji', () => {
+    const input = 'Hey there, ready to help! :wave:';
+    expect(filterNarration(input)).toBe('Hey there, ready to help!');
   });
 });
