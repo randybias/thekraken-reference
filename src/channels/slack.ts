@@ -249,10 +249,19 @@ export function createSlackChannel(opts: SlackChannelOpts): SlackChannel {
             'enclave_list',
             {},
             token,
-          )) as { enclaves?: Array<{ name: string; owner?: string; members?: string[] }> };
+          )) as {
+            enclaves?: Array<{
+              name: string;
+              owner?: string;
+              members?: string[];
+            }>;
+          };
           enclaveNames = (enclaveResult.enclaves ?? []).map((e) => e.name);
         } catch (err) {
-          logger.warn({ slackUserId, err }, 'app_home: failed to fetch enclave list');
+          logger.warn(
+            { slackUserId, err },
+            'app_home: failed to fetch enclave list',
+          );
           // Show error state — still publish something
           await client.views.publish({
             user_id: slackUserId,
@@ -287,7 +296,10 @@ export function createSlackChannel(opts: SlackChannelOpts): SlackChannel {
               )) as { workflows?: Array<unknown> };
               tentacleCount = (wfResult.workflows ?? []).length;
             } catch (err) {
-              logger.warn({ slackUserId, name, err }, 'app_home: failed to fetch wf_list');
+              logger.warn(
+                { slackUserId, name, err },
+                'app_home: failed to fetch wf_list',
+              );
             }
 
             try {
@@ -301,7 +313,10 @@ export function createSlackChannel(opts: SlackChannelOpts): SlackChannel {
                 tentacleCount = healthResult.total;
               }
             } catch (err) {
-              logger.warn({ slackUserId, name, err }, 'app_home: failed to fetch wf_health_ns');
+              logger.warn(
+                { slackUserId, name, err },
+                'app_home: failed to fetch wf_health_ns',
+              );
               healthyCount = tentacleCount; // assume healthy if we can't check
             }
 
@@ -323,7 +338,10 @@ export function createSlackChannel(opts: SlackChannelOpts): SlackChannel {
         view = buildHomeTab(enclaveData);
       }
     } catch (err) {
-      logger.warn({ slackUserId, err }, 'app_home: unexpected error building Home Tab');
+      logger.warn(
+        { slackUserId, err },
+        'app_home: unexpected error building Home Tab',
+      );
       view = buildUnauthenticatedHomeTab();
     }
 
@@ -333,7 +351,10 @@ export function createSlackChannel(opts: SlackChannelOpts): SlackChannel {
         view,
       });
     } catch (err) {
-      logger.warn({ slackUserId, err }, 'app_home: failed to publish Home Tab view');
+      logger.warn(
+        { slackUserId, err },
+        'app_home: failed to publish Home Tab view',
+      );
     }
   });
 
