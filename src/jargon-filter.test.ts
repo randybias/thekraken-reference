@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { filterJargon } from './jargon-filter.js';
+import { filterJargon, filterNarration } from './jargon-filter.js';
 
 // ---------------------------------------------------------------------------
 // New replacements added in Phase 1
@@ -289,5 +289,83 @@ describe('filterJargon — edge cases', () => {
     const output = filterJargon(input);
     // The jargon "postgres" is replaced even inside the compound name.
     expect(output).toContain('database-monitor');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// filterNarration — third-person narration stripping
+// ---------------------------------------------------------------------------
+
+describe('filterNarration — third-person narration', () => {
+  it('strips "I\'ve sent [name] a summary" narration', () => {
+    const input =
+      "I've sent Randy a comprehensive overview of how workflows operate.";
+    expect(filterNarration(input)).toBe('');
+  });
+
+  it('strips "Greeted [name] back" narration', () => {
+    const input =
+      'Greeted Randy back in the #tentacular-agensys channel with a friendly wave!';
+    expect(filterNarration(input)).toBe('');
+  });
+
+  it('strips "Informed the user about" narration', () => {
+    const input = 'Informed the user about their running workflows.';
+    expect(filterNarration(input)).toBe('');
+  });
+
+  it('strips "Provided a summary" narration', () => {
+    const input = 'Provided a comprehensive summary of the enclave status.';
+    expect(filterNarration(input)).toBe('');
+  });
+
+  it('preserves direct user-facing text', () => {
+    const input = 'You have 3 workflows running, all healthy.';
+    expect(filterNarration(input)).toBe(input);
+  });
+
+  it('strips narration lines but keeps direct content', () => {
+    const input = [
+      'Here are your workflows:',
+      '',
+      "I've sent Randy an overview of the results.",
+      '',
+      '• monitor — healthy',
+    ].join('\n');
+    const result = filterNarration(input);
+    expect(result).toContain('Here are your workflows:');
+    expect(result).toContain('• monitor — healthy');
+    expect(result).not.toContain('sent Randy');
+  });
+
+  it('does not strip short "I" sentences that are direct address', () => {
+    const input = "I'll check that for you.";
+    expect(filterNarration(input)).toBe(input);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// filterNarration — emoji signature stripping
+// ---------------------------------------------------------------------------
+
+describe('filterNarration — emoji signatures', () => {
+  it('strips trailing :octopus: emoji', () => {
+    const input = 'Here are your workflows! :octopus:';
+    expect(filterNarration(input)).toBe('Here are your workflows!');
+  });
+
+  it('strips trailing :kraken: emoji', () => {
+    const input = 'All 3 tentacles are healthy. :kraken:';
+    expect(filterNarration(input)).toBe('All 3 tentacles are healthy.');
+  });
+
+  it('does not strip mid-text emoji', () => {
+    const input = 'The :green_circle: means healthy. Check it out.';
+    expect(filterNarration(input)).toBe(input);
+  });
+
+  it('preserves text with no trailing emoji', () => {
+    const input = 'Everything looks good.';
+    expect(filterNarration(input)).toBe(input);
   });
 });

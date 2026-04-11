@@ -38,3 +38,26 @@ export function filterJargon(text: string): string {
     .replace(/`kubectl [^`]+`/g, '_(system command)_')
     .replace(/`tntc [^`]+`/g, '_(system command)_');
 }
+
+/**
+ * Strip third-person narration and emoji signatures from agent output.
+ *
+ * The agent sometimes narrates its actions in third person instead of
+ * talking directly to the user. This filter removes those patterns
+ * and cleans up trailing emoji signatures.
+ */
+export function filterNarration(text: string): string {
+  return (
+    text
+      // Strip full lines that narrate in third person about a named user.
+      // Matches: "Greeted Randy back with...", "I've sent Randy a summary...",
+      // "Informed the user about...", "Provided a comprehensive overview..."
+      .replace(
+        /^(I('ve| have)|Greeted|Informed|Provided|Sent|Notified|Shared|Gave|Offered|Showed|Presented|Updated|Told|Let) .{10,}[.!]\s*$/gm,
+        '',
+      )
+      // Strip trailing emoji signatures like ":octopus:" or ":kraken:"
+      .replace(/\s*:[a-z_]+:\s*$/gi, '')
+      .trim()
+  );
+}

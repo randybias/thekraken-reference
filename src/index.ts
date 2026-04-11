@@ -3,7 +3,7 @@ import path from 'path';
 
 import { createSlackChannel } from './channels/slack.js';
 import { runAgent, AgentOutput, AvailableGroup } from './agent-manager.js';
-import { filterJargon } from './jargon-filter.js';
+import { filterJargon, filterNarration } from './jargon-filter.js';
 import {
   ASSISTANT_NAME,
   AGENT_IDLE_TIMEOUT,
@@ -835,10 +835,11 @@ async function processGroupMessages(slotKey: string): Promise<boolean> {
         const raw = result.result;
         let text = raw.replace(/<internal>[\s\S]*?<\/internal>/g, '').trim();
 
-        // --- Stop hook: filter infrastructure jargon ---
-        // Replace common jargon terms with user-friendly alternatives.
-        // This catches cases where the agent leaks jargon despite persona instructions.
+        // --- Stop hook: filter infrastructure jargon and narration ---
+        // Replace jargon terms, strip third-person narration, and clean
+        // emoji signatures. Defense in depth for prompt adherence.
         text = filterJargon(text);
+        text = filterNarration(text);
 
         logger.info(
           { group: group.name, threadTs },

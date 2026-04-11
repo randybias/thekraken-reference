@@ -57,16 +57,22 @@ function contextBlock(text: string): KnownBlock {
   };
 }
 
-function urlButtonSection(label: string, url: string): KnownBlock {
+function urlButtonSection(
+  label: string,
+  url: string,
+  enclaveName: string,
+): KnownBlock {
   const safeUrl = url.startsWith('https://') ? url : '#';
   return {
-    type: 'section',
-    text: { type: 'mrkdwn', text: `<${safeUrl}|${label}>` },
-    accessory: {
-      type: 'button',
-      text: { type: 'plain_text', text: label, emoji: true },
-      url: safeUrl,
-    },
+    type: 'actions',
+    elements: [
+      {
+        type: 'button',
+        text: { type: 'plain_text', text: label, emoji: true },
+        url: safeUrl,
+        action_id: `open_chroma_${enclaveName}`,
+      },
+    ],
   };
 }
 
@@ -123,7 +129,9 @@ export function buildHomeTab(enclaves: EnclaveData[]): HomeView {
       blocks.push(sectionBlock(fieldText));
 
       if (enclave.chromaUrl) {
-        blocks.push(urlButtonSection('Open in Chroma', enclave.chromaUrl));
+        blocks.push(
+          urlButtonSection('Open in Chroma', enclave.chromaUrl, enclave.name),
+        );
       }
     }
   }
