@@ -80,6 +80,7 @@ import {
   DRIFT_MAX_CHANNELS_PER_CYCLE,
 } from './config.js';
 import type { SlackChannel } from './channels/slack.js';
+import { directMcpCall } from './mcp-client.js';
 
 // Re-export for backwards compatibility during refactor
 export { escapeXml, formatMessages } from './router.js';
@@ -558,11 +559,101 @@ async function processGroupMessages(slotKey: string): Promise<boolean> {
   }
   // --- End OIDC auth ---
 
+  await channel.setTyping?.(chatJid, true);
+  let hadError = false;
+  let outputSentToUser = false;
+
+  // Resolve verified enclave name from K8s (not from group.name)
+  let resolvedEnclave: string | null = null;
+  if (!isDM && TENTACULAR_MCP_URL) {
+    const userMcpCallForLookup = (
+      tool: string,
+      params: Record<string, unknown>,
+    ) => mcpCall(tool, params, userToken);
+    try {
+      resolvedEnclave =
+        (await resolveEnclaveForChannel(
+          chatJid,
+          group.enclaveName,
+          userMcpCallForLookup,
+        )) ?? null;
+      // Update DB if enclave changed or was first resolved
+      if (resolvedEnclave && resolvedEnclave !== group.enclaveName) {
+        updateGroupEnclave(chatJid, resolvedEnclave);
+        registeredGroups[chatJid] = { ...group, enclaveName: resolvedEnclave };
+      }
+    } catch (err) {
+      logger.warn({ chatJid, err }, 'Enclave resolution failed, using cached');
+      resolvedEnclave = group.enclaveName ?? null;
+    }
+    if (!resolvedEnclave) {
+      // Channel is not bound to any enclave yet.
+      // Only respond if the message matches an initialize pattern — otherwise stay silent.
+      const firstUserMsg = missedMessages.find(
+        (m) => !m.is_from_me && !m.is_bot_message,
+      );
+      const msgText = firstUserMsg?.content.trim() || '';
+      const isInitRequest = /\b(initialize|init|provision)\b/i.test(msgText);
+
+      if (isInitRequest) {
+        // Deterministic initialize flow: check channel ownership, then provision.
+        const slackChannel =
+          'getChannelCreator' in channel ? (channel as SlackChannel) : null;
+        const creatorId = slackChannel
+          ? await slackChannel.getChannelCreator(chatJid)
+          : undefined;
+
+        if (!creatorId || creatorId !== slackUserId) {
+          await channel.sendMessage(
+            chatJid,
+            'Only the channel owner can set up an enclave.',
+            replyThreadTs,
+          );
+        } else {
+          try {
+            const result = (await directMcpCall(
+              'enclave_provision',
+              { channel_id: chatJid, channel_name: group.name },
+              userToken || '',
+            )) as { already_exists?: boolean } | undefined;
+            if (result && result.already_exists) {
+              await channel.sendMessage(
+                chatJid,
+                'This channel is already set up as an enclave.',
+                replyThreadTs,
+              );
+            } else {
+              await channel.sendMessage(
+                chatJid,
+                "Welcome! This channel is now your team's enclave.",
+                replyThreadTs,
+              );
+            }
+          } catch (err) {
+            logger.warn({ chatJid, err }, 'enclave_provision failed');
+            await channel.sendMessage(
+              chatJid,
+              'Something went wrong setting up the enclave. Try again or contact support.',
+              replyThreadTs,
+            );
+          }
+        }
+      }
+      // No enclave and no init request — stay completely silent.
+      lastAgentTimestamp[cursorKey] =
+        missedMessages[missedMessages.length - 1].timestamp;
+      saveState();
+      return true;
+    }
+  } else if (isDM) {
+    resolvedEnclave = null; // DM mode — read-only cross-enclave
+  }
+
   // --- Start hook: acknowledge all directives ---
-  // Always ACK non-question messages so the user knows we received it.
-  // Questions and greetings get a lighter ACK; directives get a stronger one.
+  // ACK fires only when we have a valid enclave (or are in a DM) so users in
+  // uninitialized channels don't see "Got it" before the bot goes silent.
   const hasExistingSession = !!sessionId;
-  if (!hasExistingSession) {
+  if (!hasExistingSession && (resolvedEnclave !== null || isDM)) {
     const firstUserMsg = missedMessages.find(
       (m) => !m.is_from_me && !m.is_bot_message,
     );
@@ -592,49 +683,7 @@ async function processGroupMessages(slotKey: string): Promise<boolean> {
       );
     }
   }
-
-  await channel.setTyping?.(chatJid, true);
-  let hadError = false;
-  let outputSentToUser = false;
-
-  // Resolve verified enclave name from K8s (not from group.name)
-  let resolvedEnclave: string | null = null;
-  if (!isDM && TENTACULAR_MCP_URL) {
-    const userMcpCallForLookup = (
-      tool: string,
-      params: Record<string, unknown>,
-    ) => mcpCall(tool, params, userToken);
-    try {
-      resolvedEnclave =
-        (await resolveEnclaveForChannel(
-          chatJid,
-          group.enclaveName,
-          userMcpCallForLookup,
-        )) ?? null;
-      // Update DB if enclave changed or was first resolved
-      if (resolvedEnclave && resolvedEnclave !== group.enclaveName) {
-        updateGroupEnclave(chatJid, resolvedEnclave);
-        registeredGroups[chatJid] = { ...group, enclaveName: resolvedEnclave };
-      }
-    } catch (err) {
-      logger.warn({ chatJid, err }, 'Enclave resolution failed, using cached');
-      resolvedEnclave = group.enclaveName ?? null;
-    }
-    if (!resolvedEnclave) {
-      // Channel not bound to any enclave — tell user and stop
-      await channel.sendMessage(
-        chatJid,
-        "This channel isn't linked to an enclave yet. Ask a platform admin to provision one, or create a new channel and invite me.",
-        replyThreadTs,
-      );
-      lastAgentTimestamp[cursorKey] =
-        missedMessages[missedMessages.length - 1].timestamp;
-      saveState();
-      return true;
-    }
-  } else if (isDM) {
-    resolvedEnclave = null; // DM mode — read-only cross-enclave
-  }
+  // --- End hook: acknowledge all directives ---
 
   // Resolve user context for the agent (email, channel name)
   let userContext: string | undefined;
@@ -789,7 +838,12 @@ async function processGroupMessages(slotKey: string): Promise<boolean> {
           .replace(/\bcontainer\b/gi, 'service')
           .replace(/\bcron expression\b/gi, 'schedule')
           .replace(/\bgVisor\b/gi, 'secure sandbox')
-          .replace(/\brustfs\b/gi, 'storage')
+          .replace(/\brustfs\b/gi, 'file storage')
+          .replace(/\bpostgres(ql)?\b/gi, 'database')
+          .replace(/\bNATS\b/g, 'messaging service')
+          .replace(/\b\d+\/\d+ replicas? ready\b/gi, '')
+          .replace(/\breplicas?\b/gi, 'instances')
+          .replace(/\bquota preset\b/gi, 'resource tier')
           .replace(/\bwebhook\b/gi, 'system process')
           .replace(/\bConfigMap\b/gi, 'configuration')
           .replace(/\bconfigmap\b/gi, 'configuration')
