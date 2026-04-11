@@ -18,6 +18,13 @@ import { logger } from '../logger.js';
 import { storeOutboundMessage } from '../db.js';
 import { NewMessage, OnChatMetadata, OnInboundMessage } from '../types.js';
 import type { ChannelEvent, OnChannelEvent } from '../channel-events.js';
+import { getValidTokenForUser } from '../oidc.js';
+import { directMcpCall } from '../mcp-client.js';
+import {
+  buildHomeTab,
+  buildUnauthenticatedHomeTab,
+  type EnclaveData,
+} from '../slack-home-tab.js';
 
 export type { ChannelEvent, OnChannelEvent };
 
@@ -220,6 +227,154 @@ export function createSlackChannel(opts: SlackChannelOpts): SlackChannel {
       bot_id?: string;
     };
     await processSlackMessage(msg.channel, msg);
+  });
+
+  // --- App Home Tab ---
+
+  app.event('app_home_opened', async ({ event, client }) => {
+    const slackUserId = event.user;
+    touchEvent();
+
+    let view;
+    try {
+      const token = await getValidTokenForUser(slackUserId);
+
+      if (!token) {
+        view = buildUnauthenticatedHomeTab();
+      } else {
+        // Resolve the user's email for ownership checks
+        let userEmail: string | undefined;
+        try {
+          const userInfo = await app.client.users.info({ user: slackUserId });
+          userEmail =
+            userInfo.user?.profile?.email ?? userInfo.user?.name ?? undefined;
+        } catch (err) {
+          logger.warn(
+            { slackUserId, err },
+            'app_home: failed to resolve user email',
+          );
+        }
+
+        // Fetch enclave list
+        let enclaveEntries: Array<{
+          name: string;
+          owner?: string;
+          members?: string[];
+        }> = [];
+        try {
+          const enclaveResult = (await directMcpCall(
+            'enclave_list',
+            {},
+            token,
+          )) as {
+            enclaves?: Array<{
+              name: string;
+              owner?: string;
+              members?: string[];
+            }>;
+          };
+          enclaveEntries = enclaveResult.enclaves ?? [];
+        } catch (err) {
+          logger.warn(
+            { slackUserId, err },
+            'app_home: failed to fetch enclave list',
+          );
+          // Show error state — still publish something
+          await client.views.publish({
+            user_id: slackUserId,
+            view: {
+              type: 'home',
+              blocks: [
+                {
+                  type: 'section',
+                  text: {
+                    type: 'mrkdwn',
+                    text: ':warning: Unable to load your enclaves. Try again in a moment.',
+                  },
+                },
+              ],
+            },
+          });
+          return;
+        }
+
+        const chromaBaseUrl = process.env.CHROMA_BASE_URL;
+
+        const enclaveData: EnclaveData[] = await Promise.all(
+          enclaveEntries.map(async ({ name, owner }) => {
+            let tentacleCount = 0;
+            let healthyCount = 0;
+
+            try {
+              const wfResult = (await directMcpCall(
+                'wf_list',
+                { namespace: name },
+                token,
+              )) as { workflows?: Array<unknown> };
+              tentacleCount = (wfResult.workflows ?? []).length;
+            } catch (err) {
+              logger.warn(
+                { slackUserId, name, err },
+                'app_home: failed to fetch wf_list',
+              );
+            }
+
+            try {
+              const healthResult = (await directMcpCall(
+                'wf_health_ns',
+                { namespace: name },
+                token,
+              )) as { healthy?: number; total?: number };
+              healthyCount = healthResult.healthy ?? 0;
+              if (tentacleCount === 0 && healthResult.total) {
+                tentacleCount = healthResult.total;
+              }
+            } catch (err) {
+              logger.warn(
+                { slackUserId, name, err },
+                'app_home: failed to fetch wf_health_ns',
+              );
+              healthyCount = tentacleCount; // assume healthy if we can't check
+            }
+
+            const isOwner =
+              userEmail != null && owner != null && owner === userEmail;
+            const enclave: EnclaveData = {
+              name,
+              tentacleCount,
+              healthyCount,
+              role: isOwner ? 'owner' : 'member',
+            };
+
+            if (chromaBaseUrl) {
+              enclave.chromaUrl = `${chromaBaseUrl}/enclaves/${name}`;
+            }
+
+            return enclave;
+          }),
+        );
+
+        view = buildHomeTab(enclaveData);
+      }
+    } catch (err) {
+      logger.warn(
+        { slackUserId, err },
+        'app_home: unexpected error building Home Tab',
+      );
+      view = buildUnauthenticatedHomeTab();
+    }
+
+    try {
+      await client.views.publish({
+        user_id: slackUserId,
+        view,
+      });
+    } catch (err) {
+      logger.warn(
+        { slackUserId, err },
+        'app_home: failed to publish Home Tab view',
+      );
+    }
   });
 
   // --- Channel lifecycle event handlers ---
