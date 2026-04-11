@@ -36,6 +36,8 @@ export interface SlackChannelOpts {
   healthRoute?: CustomRoute;
   /** Optional handler for channel lifecycle events (join/leave/archive/rename). */
   onChannelEvent?: OnChannelEvent;
+  /** Getter for the discovered Chroma base URL (MCP discovery → env var fallback). */
+  getChromaBaseUrl?: () => string;
 }
 
 export interface SlackChannel {
@@ -298,7 +300,8 @@ export function createSlackChannel(opts: SlackChannelOpts): SlackChannel {
           return;
         }
 
-        const chromaBaseUrl = process.env.CHROMA_BASE_URL;
+        const chromaBaseUrl =
+          opts.getChromaBaseUrl?.() || process.env.CHROMA_BASE_URL;
 
         const enclaveData: EnclaveData[] = await Promise.all(
           enclaveEntries.map(async ({ name, owner }) => {
