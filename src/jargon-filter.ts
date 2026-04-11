@@ -50,14 +50,25 @@ export function filterNarration(text: string): string {
   return (
     text
       // Strip full lines that narrate in third person about a named user.
-      // Matches: "Greeted Randy back with...", "I've sent Randy a summary...",
+      // Matches pure narration openers: "Greeted Randy back with...",
       // "Informed the user about...", "Provided a comprehensive overview..."
+      // Does NOT include "I have" or "Let" — those are valid direct address
+      // ("I have 3 workflows running.", "Let me know if you need more.").
       .replace(
-        /^(I('ve| have)|Greeted|Informed|Provided|Sent|Notified|Shared|Gave|Offered|Showed|Presented|Updated|Told|Let) .{10,}[.!]\s*$/gm,
+        /^(Greeted|Informed|Provided|Sent|Notified|Shared|Gave|Offered|Showed|Presented|Updated|Told) .{10,}[.!]\s*$/gm,
         '',
       )
-      // Strip trailing emoji signatures like ":octopus:" or ":kraken:"
-      .replace(/\s*:[a-z_]+:\s*$/gi, '')
+      // Strip "I've/I have + narration verb" only — not bare "I have N items".
+      // Matches: "I've sent Randy an overview.", "I have informed the user."
+      // Does NOT match: "I have 3 workflows running.", "I've got you covered."
+      .replace(
+        /^I('ve| have) (sent|informed|provided|given|shared|notified|shown|presented|updated|told|greeted) .{5,}[.!]\s*$/gim,
+        '',
+      )
+      // Strip trailing bot-identity emoji signatures (:octopus:, :kraken:, :wave:).
+      // Uses an explicit list to avoid stripping legitimate status emojis like
+      // :green_circle: or :red_circle: that carry informational value.
+      .replace(/\s*:(octopus|kraken|wave):\s*$/gi, '')
       .trim()
   );
 }
