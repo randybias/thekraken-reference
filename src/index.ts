@@ -1235,6 +1235,7 @@ async function main(): Promise<void> {
         getEnclaveInfo,
       );
     },
+    getChromaBaseUrl: () => chromaBaseUrl,
   };
 
   const slackChannel = createSlackChannel(channelOpts);
