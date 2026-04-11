@@ -66,6 +66,8 @@ export interface SlackChannel {
   listChannelMembers(channelId: string): Promise<string[]>;
   /** Expose the bot user ID (set after connect). */
   getBotUserId(): string | undefined;
+  /** Return the Slack user ID of the channel creator, or undefined if not available. */
+  getChannelCreator(channelId: string): Promise<string | undefined>;
 }
 
 function jidFromChannelId(channelId: string): string {
@@ -424,6 +426,19 @@ export function createSlackChannel(opts: SlackChannelOpts): SlackChannel {
 
     getBotUserId(): string | undefined {
       return botUserId;
+    },
+
+    async getChannelCreator(channelId: string): Promise<string | undefined> {
+      try {
+        const result = await app.client.conversations.info({
+          channel: channelId,
+        });
+        const ch = result.channel as { creator?: string } | undefined;
+        return ch?.creator ?? undefined;
+      } catch (err) {
+        logger.warn({ channelId, err }, 'slack: failed to get channel creator');
+        return undefined;
+      }
     },
 
     async disconnect() {
