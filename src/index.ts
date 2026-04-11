@@ -594,7 +594,10 @@ async function processGroupMessages(slotKey: string): Promise<boolean> {
         (m) => !m.is_from_me && !m.is_bot_message,
       );
       const msgText = firstUserMsg?.content.trim() || '';
-      const isInitRequest = /\b(initialize|init|provision)\b/i.test(msgText);
+      const isInitRequest =
+        /\b(initialize|init|provision)\s+(this\s+)?(channel|enclave)\b/i.test(
+          msgText,
+        ) || /^(initialize|init|provision)$/i.test(msgText);
 
       if (isInitRequest) {
         // Deterministic initialize flow: check channel ownership, then provision.
@@ -604,7 +607,14 @@ async function processGroupMessages(slotKey: string): Promise<boolean> {
           ? await slackChannel.getChannelCreator(chatJid)
           : undefined;
 
-        if (!creatorId || creatorId !== slackUserId) {
+        if (creatorId === undefined) {
+          // Slack API failed — can't verify ownership
+          await channel.sendMessage(
+            chatJid,
+            "Couldn't verify channel ownership right now. Try again in a moment.",
+            replyThreadTs,
+          );
+        } else if (creatorId !== slackUserId) {
           await channel.sendMessage(
             chatJid,
             'Only the channel owner can set up an enclave.',
