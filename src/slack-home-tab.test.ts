@@ -144,17 +144,23 @@ describe('buildHomeTab with chromaUrl on enclave', () => {
       },
     ];
     const view = buildHomeTab(enclaves);
-    const buttonSections = view.blocks.filter(
-      (b) => b.type === 'section' && 'accessory' in b,
+    const actionBlocks = view.blocks.filter(
+      (b) => b.type === 'actions',
     ) as Array<{
       type: string;
-      accessory: { type: string; url: string; text: { text: string } };
+      elements: Array<{
+        type: string;
+        url: string;
+        text: { text: string };
+        action_id: string;
+      }>;
     }>;
-    expect(buttonSections.length).toBe(1);
-    expect(buttonSections[0].accessory.url).toBe(
+    expect(actionBlocks.length).toBe(1);
+    expect(actionBlocks[0].elements[0].url).toBe(
       'https://chroma.example.com/enclaves/alpha',
     );
-    expect(buttonSections[0].accessory.text.text).toBe('Open in Chroma');
+    expect(actionBlocks[0].elements[0].text.text).toBe('Open in Chroma');
+    expect(actionBlocks[0].elements[0].action_id).toBe('open_chroma_alpha');
   });
 });
 
@@ -175,14 +181,14 @@ describe('buildHomeTab with chromaUrl set by caller', () => {
       },
     ];
     const view = buildHomeTab(enclavesWithChroma);
-    const buttonSections = view.blocks.filter(
-      (b) => b.type === 'section' && 'accessory' in b,
+    const actionBlocks = view.blocks.filter(
+      (b) => b.type === 'actions',
     ) as Array<{
       type: string;
-      accessory: { type: string; url: string; text: { text: string } };
+      elements: Array<{ type: string; url: string }>;
     }>;
-    expect(buttonSections.length).toBe(2);
-    const urls = buttonSections.map((s) => s.accessory.url);
+    expect(actionBlocks.length).toBe(2);
+    const urls = actionBlocks.map((b) => b.elements[0].url);
     expect(urls).toContain('https://chroma.test.com/enclaves/alpha');
     expect(urls).toContain('https://chroma.test.com/enclaves/beta');
   });
@@ -197,12 +203,10 @@ describe('buildHomeTab without Chroma URL', () => {
     delete process.env.CHROMA_BASE_URL;
   });
 
-  it('includes no Open in Chroma buttons when env var is absent and no chromaUrl on enclaves', () => {
+  it('includes no Open in Chroma buttons when no chromaUrl on enclaves', () => {
     const view = buildHomeTab(twoEnclaves);
-    const buttonSections = view.blocks.filter(
-      (b) => b.type === 'section' && 'accessory' in b,
-    );
-    expect(buttonSections.length).toBe(0);
+    const actionBlocks = view.blocks.filter((b) => b.type === 'actions');
+    expect(actionBlocks.length).toBe(0);
   });
 });
 
