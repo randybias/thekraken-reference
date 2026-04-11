@@ -148,7 +148,12 @@ describe('buildHomeTab with chromaUrl on enclave', () => {
       (b) => b.type === 'actions',
     ) as Array<{
       type: string;
-      elements: Array<{ type: string; url: string; text: { text: string }; action_id: string }>;
+      elements: Array<{
+        type: string;
+        url: string;
+        text: { text: string };
+        action_id: string;
+      }>;
     }>;
     expect(actionBlocks.length).toBe(1);
     expect(actionBlocks[0].elements[0].url).toBe(
