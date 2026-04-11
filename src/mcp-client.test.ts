@@ -462,9 +462,7 @@ describe('directMcpCall — error handling', () => {
     vi.stubGlobal('fetch', fetchMock);
     const { directMcpCall: call } = await import('./mcp-client.js');
 
-    await expect(call('wf_list', {}, 'tok')).rejects.toThrow(
-      'mcp-session-id',
-    );
+    await expect(call('wf_list', {}, 'tok')).rejects.toThrow('mcp-session-id');
   });
 
   it('throws when JSON-RPC error field is present', async () => {

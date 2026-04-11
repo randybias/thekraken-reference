@@ -177,7 +177,9 @@ describe('filterJargon — gVisor', () => {
   });
 
   it('replaces gvisor (lowercase) with secure sandbox', () => {
-    expect(filterJargon('gvisor is enabled.')).toBe('secure sandbox is enabled.');
+    expect(filterJargon('gvisor is enabled.')).toBe(
+      'secure sandbox is enabled.',
+    );
   });
 });
 
