@@ -20,6 +20,7 @@ groups/default/*
 !groups/main/CLAUDE.md
 !groups/global/CLAUDE.md
 !groups/default/CLAUDE.md
+!groups/default/SKILL.md
 
 # Secrets
 *.keys.json
