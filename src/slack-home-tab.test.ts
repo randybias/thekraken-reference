@@ -159,27 +159,29 @@ describe('buildHomeTab with chromaUrl on enclave', () => {
 });
 
 // ---------------------------------------------------------------------------
-// buildHomeTab — Chroma URL via CHROMA_BASE_URL env var
+// buildHomeTab — Chroma URL set by caller on all enclaves
 // ---------------------------------------------------------------------------
 
-describe('buildHomeTab with CHROMA_BASE_URL env var', () => {
-  beforeEach(() => {
-    process.env.CHROMA_BASE_URL = 'https://chroma.test.com';
-  });
-
-  afterEach(() => {
-    delete process.env.CHROMA_BASE_URL;
-  });
-
-  it('includes Open in Chroma buttons derived from env var', () => {
-    const view = buildHomeTab(twoEnclaves);
+describe('buildHomeTab with chromaUrl set by caller', () => {
+  it('includes Open in Chroma buttons for all enclaves with chromaUrl', () => {
+    const enclavesWithChroma: EnclaveData[] = [
+      {
+        ...twoEnclaves[0],
+        chromaUrl: 'https://chroma.test.com/enclaves/alpha',
+      },
+      {
+        ...twoEnclaves[1],
+        chromaUrl: 'https://chroma.test.com/enclaves/beta',
+      },
+    ];
+    const view = buildHomeTab(enclavesWithChroma);
     const buttonSections = view.blocks.filter(
       (b) => b.type === 'section' && 'accessory' in b,
     ) as Array<{
       type: string;
       accessory: { type: string; url: string; text: { text: string } };
     }>;
-    expect(buttonSections.length).toBe(twoEnclaves.length);
+    expect(buttonSections.length).toBe(2);
     const urls = buttonSections.map((s) => s.accessory.url);
     expect(urls).toContain('https://chroma.test.com/enclaves/alpha');
     expect(urls).toContain('https://chroma.test.com/enclaves/beta');

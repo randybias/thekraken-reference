@@ -242,8 +242,25 @@ export function createSlackChannel(opts: SlackChannelOpts): SlackChannel {
       if (!token) {
         view = buildUnauthenticatedHomeTab();
       } else {
+        // Resolve the user's email for ownership checks
+        let userEmail: string | undefined;
+        try {
+          const userInfo = await app.client.users.info({ user: slackUserId });
+          userEmail =
+            userInfo.user?.profile?.email ?? userInfo.user?.name ?? undefined;
+        } catch (err) {
+          logger.warn(
+            { slackUserId, err },
+            'app_home: failed to resolve user email',
+          );
+        }
+
         // Fetch enclave list
-        let enclaveNames: string[] = [];
+        let enclaveEntries: Array<{
+          name: string;
+          owner?: string;
+          members?: string[];
+        }> = [];
         try {
           const enclaveResult = (await directMcpCall(
             'enclave_list',
@@ -256,7 +273,7 @@ export function createSlackChannel(opts: SlackChannelOpts): SlackChannel {
               members?: string[];
             }>;
           };
-          enclaveNames = (enclaveResult.enclaves ?? []).map((e) => e.name);
+          enclaveEntries = enclaveResult.enclaves ?? [];
         } catch (err) {
           logger.warn(
             { slackUserId, err },
@@ -284,7 +301,7 @@ export function createSlackChannel(opts: SlackChannelOpts): SlackChannel {
         const chromaBaseUrl = process.env.CHROMA_BASE_URL;
 
         const enclaveData: EnclaveData[] = await Promise.all(
-          enclaveNames.map(async (name) => {
+          enclaveEntries.map(async ({ name, owner }) => {
             let tentacleCount = 0;
             let healthyCount = 0;
 
@@ -320,11 +337,13 @@ export function createSlackChannel(opts: SlackChannelOpts): SlackChannel {
               healthyCount = tentacleCount; // assume healthy if we can't check
             }
 
+            const isOwner =
+              userEmail != null && owner != null && owner === userEmail;
             const enclave: EnclaveData = {
               name,
               tentacleCount,
               healthyCount,
-              role: 'member',
+              role: isOwner ? 'owner' : 'member',
             };
 
             if (chromaBaseUrl) {

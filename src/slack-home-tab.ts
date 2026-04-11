@@ -108,8 +108,6 @@ export function buildHomeTab(enclaves: EnclaveData[]): HomeView {
       ),
     );
   } else {
-    const chromaBaseUrl = process.env.CHROMA_BASE_URL;
-
     for (const enclave of enclaves) {
       const emoji = healthEmoji(enclave.healthyCount, enclave.tentacleCount);
       const tentacleLabel =
@@ -124,14 +122,8 @@ export function buildHomeTab(enclaves: EnclaveData[]): HomeView {
 
       blocks.push(sectionBlock(fieldText));
 
-      const resolvedUrl = enclave.chromaUrl
-        ? enclave.chromaUrl
-        : chromaBaseUrl
-          ? `${chromaBaseUrl}/enclaves/${enclave.name}`
-          : undefined;
-
-      if (resolvedUrl) {
-        blocks.push(urlButtonSection('Open in Chroma', resolvedUrl));
+      if (enclave.chromaUrl) {
+        blocks.push(urlButtonSection('Open in Chroma', enclave.chromaUrl));
       }
     }
   }
