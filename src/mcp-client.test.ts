@@ -465,6 +465,73 @@ describe('directMcpCall — error handling', () => {
     await expect(call('wf_list', {}, 'tok')).rejects.toThrow('mcp-session-id');
   });
 
+  it('throws when MCP tool returns isError: true', async () => {
+    const fetchMock = vi.fn();
+
+    fetchMock.mockResolvedValueOnce(
+      mockResponse({
+        ok: true,
+        status: 200,
+        body: sseBody({ result: {} }),
+        sessionId: 'iserr-sess',
+      }),
+    );
+    fetchMock.mockResolvedValueOnce(
+      mockResponse({
+        ok: true,
+        status: 200,
+        body: sseBody({
+          jsonrpc: '2.0',
+          id: 'test-uuid-1234',
+          result: {
+            content: [{ text: 'namespace "my-enclave" already exists' }],
+            isError: true,
+          },
+        }),
+        sessionId: 'iserr-sess',
+      }),
+    );
+
+    vi.stubGlobal('fetch', fetchMock);
+    const { directMcpCall: call } = await import('./mcp-client.js');
+
+    await expect(call('enclave_provision', {}, 'tok')).rejects.toThrow(
+      'namespace "my-enclave" already exists',
+    );
+  });
+
+  it('throws generic message when isError has no content text', async () => {
+    const fetchMock = vi.fn();
+
+    fetchMock.mockResolvedValueOnce(
+      mockResponse({
+        ok: true,
+        status: 200,
+        body: sseBody({ result: {} }),
+        sessionId: 'iserr2-sess',
+      }),
+    );
+    fetchMock.mockResolvedValueOnce(
+      mockResponse({
+        ok: true,
+        status: 200,
+        body: sseBody({
+          jsonrpc: '2.0',
+          id: 'test-uuid-1234',
+          result: { content: [], isError: true },
+        }),
+        sessionId: 'iserr2-sess',
+      }),
+    );
+
+    vi.stubGlobal('fetch', fetchMock);
+    const { directMcpCall: call } = await import('./mcp-client.js');
+
+    await expect(call('enclave_provision', {}, 'tok')).rejects.toThrow(
+      'MCP tool error (no detail)',
+    );
+  });
+
   it('throws when JSON-RPC error field is present', async () => {
     const fetchMock = vi.fn();
 
