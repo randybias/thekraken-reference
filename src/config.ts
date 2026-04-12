@@ -68,6 +68,10 @@ export const AUTHZ_CACHE_TTL_MS = parseInt(
   10,
 );
 
+// Claude model for agent queries (SDK alias or full model ID)
+// Defaults to 'sonnet'. Override with CLAUDE_MODEL env var.
+export const CLAUDE_MODEL = process.env.CLAUDE_MODEL || 'sonnet';
+
 // Drift detection config
 export const DRIFT_DETECTION_INTERVAL_MS = parseInt(
   process.env.DRIFT_DETECTION_INTERVAL_MS || '300000',

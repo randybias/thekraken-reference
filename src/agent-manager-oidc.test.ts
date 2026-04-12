@@ -11,6 +11,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 // Mock config — tentacular URL is set but no static token
 vi.mock('./config.js', () => ({
   ASSISTANT_NAME: 'Kraken',
+  CLAUDE_MODEL: 'sonnet',
   GROUPS_DIR: '/tmp/test-groups',
   TENTACULAR_MCP_URL: 'http://tentacular-mcp:8080',
   // TENTACULAR_MCP_TOKEN intentionally omitted — per-user token replaces it
