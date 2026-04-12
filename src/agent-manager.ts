@@ -16,7 +16,7 @@ import {
   McpServerConfig,
 } from '@anthropic-ai/claude-agent-sdk';
 
-import { ASSISTANT_NAME, GROUPS_DIR, TENTACULAR_MCP_URL } from './config.js';
+import { ASSISTANT_NAME, CLAUDE_MODEL, GROUPS_DIR, TENTACULAR_MCP_URL } from './config.js';
 import { logger } from './logger.js';
 import { RegisteredGroup } from './types.js';
 import { evaluateToolCall, getAllowedTentacularTools } from './mcp-scope.js';
@@ -431,6 +431,7 @@ export async function runAgent(
     for await (const message of query({
       prompt: stream,
       options: {
+        model: CLAUDE_MODEL,
         cwd: groupDir,
         maxTurns: 200, // prevent infinite tool-use loops
         resume: input.sessionId,

@@ -3,6 +3,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 // Mock config before any imports that transitively read it
 vi.mock('./config.js', () => ({
   ASSISTANT_NAME: 'Kraken',
+  CLAUDE_MODEL: 'sonnet',
   GROUPS_DIR: '/tmp/test-groups',
   TENTACULAR_MCP_URL: '',
 }));
