@@ -398,12 +398,16 @@ export function createSlackChannel(opts: SlackChannelOpts): SlackChannel {
         const info = await app.client.conversations.info({
           channel: event.channel,
         });
-        const ch = info.channel as {
-          name?: string;
-          is_private?: boolean;
-        } | undefined;
+        const ch = info.channel as
+          | {
+              name?: string;
+              is_private?: boolean;
+            }
+          | undefined;
         const name = ch?.name || event.channel;
-        const type = ch?.is_private ? 'private' as const : 'public' as const;
+        const type = ch?.is_private
+          ? ('private' as const)
+          : ('public' as const);
         opts.onBotJoinedChannel(event.channel, name, type);
       } catch (err) {
         logger.warn(

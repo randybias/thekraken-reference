@@ -1285,15 +1285,16 @@ async function main(): Promise<void> {
       channel?: string,
       isGroup?: boolean,
     ) => storeChatMetadata(chatJid, timestamp, name, channel, isGroup),
-    onBotJoinedChannel: (
-      channelId: string,
-      channelName: string,
-    ) => {
+    onBotJoinedChannel: (channelId: string, channelName: string) => {
       if (registeredGroups[channelId]) {
         // Already registered — update the name if it was wrong (e.g., set to channel ID)
         if (registeredGroups[channelId].name !== channelName) {
           logger.info(
-            { channelId, oldName: registeredGroups[channelId].name, channelName },
+            {
+              channelId,
+              oldName: registeredGroups[channelId].name,
+              channelName,
+            },
             'Updating group name on bot join',
           );
           registeredGroups[channelId].name = channelName;
