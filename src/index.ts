@@ -654,17 +654,36 @@ async function processGroupMessages(slotKey: string): Promise<boolean> {
                 channel_name: group.name,
               },
               userToken || '',
-            )) as { already_exists?: boolean } | undefined;
-            if (result && result.already_exists) {
+            )) as {
+              name?: string;
+              status?: string;
+              already_exists?: boolean;
+            };
+            logger.info(
+              { chatJid, result },
+              'enclave_provision result',
+            );
+            if (result?.already_exists) {
               await channel.sendMessage(
                 chatJid,
                 'This channel is already set up as an enclave.',
                 replyThreadTs,
               );
-            } else {
+            } else if (result?.name && result?.status) {
               await channel.sendMessage(
                 chatJid,
                 "Welcome! This channel is now your team's enclave.",
+                replyThreadTs,
+              );
+            } else {
+              // MCP call returned empty or unexpected result — treat as failure
+              logger.warn(
+                { chatJid, result },
+                'enclave_provision returned empty or unexpected result',
+              );
+              await channel.sendMessage(
+                chatJid,
+                'Enclave setup did not complete. Check logs or try again.',
                 replyThreadTs,
               );
             }
