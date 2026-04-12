@@ -624,7 +624,7 @@ async function processGroupMessages(slotKey: string): Promise<boolean> {
           try {
             const result = (await directMcpCall(
               'enclave_provision',
-              { channel_id: chatJid, channel_name: group.name },
+              { name: group.name, channel_id: chatJid, channel_name: group.name },
               userToken || '',
             )) as { already_exists?: boolean } | undefined;
             if (result && result.already_exists) {
@@ -734,6 +734,9 @@ async function processGroupMessages(slotKey: string): Promise<boolean> {
       }
     }
     parts.push(`User Slack ID: ${slackUserId}`);
+    if (chromaBaseUrl) {
+      parts.push(`Chroma URL: ${chromaBaseUrl}`);
+    }
     userContext = parts.join('\n');
   }
 

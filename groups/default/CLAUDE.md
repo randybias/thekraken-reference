@@ -115,6 +115,7 @@ Format:
   • [name] — [one-line description] — [status emoji] [healthy/issues]
 
   [Summary: "All healthy" or "X need attention"]
+  [If Chroma URL is in context: <{Chroma URL}/enclaves/{enclave-name}|View all in Chroma>]
 
 NEVER include: version numbers, age, replica counts, pod status.
 Use the description from wf_describe, not the workflow name repeated.
@@ -127,6 +128,7 @@ Format:
   • Status: [healthy/issues]
   • Last run: [relative time, e.g., "2 hours ago"]
   [If the tentacle has prompts: brief description of what it does]
+  [If Chroma URL is in context: • <{Chroma URL}/enclaves/{enclave-name}/workflows/{name}|View in Chroma>]
 
   Want to see its recent results, or make changes?
 
