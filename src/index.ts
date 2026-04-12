@@ -707,9 +707,19 @@ async function processGroupMessages(slotKey: string): Promise<boolean> {
             logger.info({ chatJid, result }, 'enclave_provision result');
 
             if (result?.name && result?.status) {
+              // Store enclave binding so the bot knows this channel is initialized
+              updateGroupEnclave(chatJid, enclaveName);
+              registeredGroups[chatJid] = {
+                ...group,
+                enclaveName,
+              };
+
               await channel.sendMessage(
                 chatJid,
-                "Welcome! This channel is now your team's enclave.",
+                `Welcome! This channel is now your team's enclave.\n\n` +
+                  `*Enclave:* \`${result.name}\`\n` +
+                  `*Status:* ${result.status}\n\n` +
+                  `You can now deploy tentacles, check workflow status, and manage your team here.`,
                 replyThreadTs,
               );
             } else {
