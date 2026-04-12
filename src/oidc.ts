@@ -14,7 +14,7 @@
  *   getValidTokenForUser(slackUserId)           — return access token or null
  */
 
-import { getUserToken, setUserToken } from './db.js';
+import { getUserToken, setUserToken, getAllUserTokens, deleteUserToken } from './db.js';
 import { logger } from './logger.js';
 
 // --- Config helpers ---
@@ -81,6 +81,16 @@ export interface TokenResponse {
 
 // How many ms before expiry to treat a token as expired (clock skew buffer)
 const EXPIRY_BUFFER_MS = 30_000;
+
+// Background refresh: proactively refresh tokens expiring within this window
+const REFRESH_AHEAD_MS = 10 * 60 * 1000; // 10 minutes
+
+// Background refresh interval
+const REFRESH_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
+
+// Session window: tokens older than this are expired regardless of Keycloak state.
+// Users authenticate once per day; sessions last 12 hours.
+const SESSION_WINDOW_MS = 12 * 60 * 60 * 1000; // 12 hours
 
 // --- Device auth flow ---
 
@@ -283,6 +293,18 @@ export async function getValidTokenForUser(
   const stored = getUserToken(slackUserId);
   if (!stored) return null;
 
+  // Enforce 12-hour session window: if the token was last updated more than
+  // SESSION_WINDOW_MS ago, treat it as expired and require re-authentication.
+  const updatedAt = new Date(stored.updated_at).getTime();
+  if (Date.now() - updatedAt > SESSION_WINDOW_MS) {
+    logger.info(
+      { slackUserId },
+      'Session window expired (12h) — user must re-authenticate',
+    );
+    deleteUserToken(slackUserId);
+    return null;
+  }
+
   const now = Date.now();
   if (stored.expires_at - now > EXPIRY_BUFFER_MS) {
     return stored.access_token;
@@ -300,5 +322,83 @@ export async function getValidTokenForUser(
       'Token refresh failed — user must re-authenticate',
     );
     return null;
+  }
+}
+
+// --- Background token refresh ---
+
+let refreshTimer: ReturnType<typeof setInterval> | null = null;
+
+/**
+ * Proactively refresh all user tokens that are expiring soon.
+ * Runs on a 5-minute interval. Tokens within REFRESH_AHEAD_MS of expiry
+ * are refreshed. Tokens past the 12-hour session window are deleted.
+ * Errors are logged but never thrown — this is a best-effort background task.
+ */
+export async function refreshAllExpiring(): Promise<void> {
+  const allTokens = getAllUserTokens();
+  const now = Date.now();
+  let refreshed = 0;
+  let expired = 0;
+
+  for (const row of allTokens) {
+    const updatedAt = new Date(row.updated_at).getTime();
+    if (now - updatedAt > SESSION_WINDOW_MS) {
+      deleteUserToken(row.slack_user_id);
+      expired++;
+      continue;
+    }
+
+    const timeUntilExpiry = row.expires_at - now;
+    if (timeUntilExpiry < REFRESH_AHEAD_MS) {
+      try {
+        const tokens = await refreshToken(row.refresh_token);
+        storeTokenForUser(row.slack_user_id, tokens);
+        refreshed++;
+      } catch (err) {
+        logger.warn(
+          { slackUserId: row.slack_user_id, err },
+          'Background token refresh failed',
+        );
+      }
+    }
+  }
+
+  if (refreshed > 0 || expired > 0) {
+    logger.info(
+      { refreshed, expired, total: allTokens.length },
+      'Background token refresh sweep complete',
+    );
+  }
+}
+
+/**
+ * Start the background token refresh loop.
+ * Call once at startup after initDatabase().
+ */
+export function startTokenRefreshLoop(): void {
+  if (refreshTimer) return;
+  // Run immediately on startup to catch tokens that expired while the pod was down
+  refreshAllExpiring().catch((err) =>
+    logger.error({ err }, 'Initial token refresh sweep failed'),
+  );
+  refreshTimer = setInterval(() => {
+    refreshAllExpiring().catch((err) =>
+      logger.error({ err }, 'Background token refresh sweep failed'),
+    );
+  }, REFRESH_INTERVAL_MS);
+  logger.info(
+    { intervalMs: REFRESH_INTERVAL_MS, sessionWindowMs: SESSION_WINDOW_MS },
+    'Background token refresh loop started',
+  );
+}
+
+/**
+ * Stop the background token refresh loop. Call on shutdown.
+ */
+export function stopTokenRefreshLoop(): void {
+  if (refreshTimer) {
+    clearInterval(refreshTimer);
+    refreshTimer = null;
   }
 }
