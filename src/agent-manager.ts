@@ -16,7 +16,12 @@ import {
   McpServerConfig,
 } from '@anthropic-ai/claude-agent-sdk';
 
-import { ASSISTANT_NAME, CLAUDE_MODEL, GROUPS_DIR, TENTACULAR_MCP_URL } from './config.js';
+import {
+  ASSISTANT_NAME,
+  CLAUDE_MODEL,
+  GROUPS_DIR,
+  TENTACULAR_MCP_URL,
+} from './config.js';
 import { logger } from './logger.js';
 import { RegisteredGroup } from './types.js';
 import { evaluateToolCall, getAllowedTentacularTools } from './mcp-scope.js';

@@ -14,7 +14,12 @@
  *   getValidTokenForUser(slackUserId)           — return access token or null
  */
 
-import { getUserToken, setUserToken, getAllUserTokens, deleteUserToken } from './db.js';
+import {
+  getUserToken,
+  setUserToken,
+  getAllUserTokens,
+  deleteUserToken,
+} from './db.js';
 import { logger } from './logger.js';
 
 // --- Config helpers ---

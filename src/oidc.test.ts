@@ -770,9 +770,7 @@ describe('getValidTokenForUser — session window enforcement', () => {
 
   it('returns token when updated_at is within 12 hours', async () => {
     const db = await import('./db.js');
-    const sixHoursAgo = new Date(
-      Date.now() - 6 * 60 * 60 * 1000,
-    ).toISOString();
+    const sixHoursAgo = new Date(Date.now() - 6 * 60 * 60 * 1000).toISOString();
     (db.getUserToken as ReturnType<typeof vi.fn>).mockReturnValue(
       makeStoredToken({
         access_token: 'fresh-at',
