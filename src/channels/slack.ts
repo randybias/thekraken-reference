@@ -36,6 +36,12 @@ export interface SlackChannelOpts {
   healthRoute?: CustomRoute;
   /** Optional handler for channel lifecycle events (join/leave/archive/rename). */
   onChannelEvent?: OnChannelEvent;
+  /** Called when the bot is added to a channel, with the resolved channel name. */
+  onBotJoinedChannel?: (
+    channelId: string,
+    channelName: string,
+    channelType: 'public' | 'private',
+  ) => void;
   /** Getter for the discovered Chroma base URL (MCP discovery → env var fallback). */
   getChromaBaseUrl?: () => string;
 }
@@ -384,6 +390,34 @@ export function createSlackChannel(opts: SlackChannelOpts): SlackChannel {
 
   app.event('member_joined_channel', async ({ event }) => {
     touchEvent();
+
+    // When the bot itself is added to a channel, resolve the channel name
+    // and notify the orchestrator so it can register with the real name.
+    if (event.user === botUserId && opts.onBotJoinedChannel) {
+      try {
+        const info = await app.client.conversations.info({
+          channel: event.channel,
+        });
+        const ch = info.channel as
+          | {
+              name?: string;
+              is_private?: boolean;
+            }
+          | undefined;
+        const name = ch?.name || event.channel;
+        const type = ch?.is_private
+          ? ('private' as const)
+          : ('public' as const);
+        opts.onBotJoinedChannel(event.channel, name, type);
+      } catch (err) {
+        logger.warn(
+          { err, channelId: event.channel },
+          'slack: failed to resolve channel info on bot join',
+        );
+      }
+      return; // Bot join is handled above, don't forward to channel-events
+    }
+
     if (!opts.onChannelEvent) return;
     await opts
       .onChannelEvent({

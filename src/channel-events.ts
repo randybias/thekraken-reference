@@ -85,13 +85,10 @@ async function handleMemberJoined(
   enclaveName: string,
   botUserId: string,
 ): Promise<void> {
-  if (event.userId === botUserId) {
-    logger.debug(
-      { enclaveName },
-      'channel-events: bot joined channel, ignoring',
-    );
-    return;
-  }
+  // Bot join events are handled in slack.ts (onBotJoinedChannel) and never
+  // forwarded here, but guard defensively in case wiring changes.
+  if (event.userId === botUserId) return;
+
   // Join = visitor, no annotation change
   logger.debug(
     { enclaveName, userId: event.userId },
