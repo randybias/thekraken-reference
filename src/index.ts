@@ -624,6 +624,32 @@ async function processGroupMessages(slotKey: string): Promise<boolean> {
           );
         } else {
           try {
+            // Idempotency: check if enclave already exists before provisioning
+            try {
+              const existing = (await directMcpCall(
+                'enclave_info',
+                { name: group.name },
+                userToken || '',
+              )) as { name?: string; status?: string };
+              if (existing?.name) {
+                logger.info(
+                  { chatJid, enclave: existing.name },
+                  'Enclave already exists — skipping provision',
+                );
+                await channel.sendMessage(
+                  chatJid,
+                  'This channel is already set up as an enclave.',
+                  replyThreadTs,
+                );
+                lastAgentTimestamp[cursorKey] =
+                  missedMessages[missedMessages.length - 1].timestamp;
+                saveState();
+                return true;
+              }
+            } catch {
+              // enclave_info throws when enclave doesn't exist — proceed to provision
+            }
+
             // Extract owner identity from the JWT access token for enclave_provision
             let ownerEmail = '';
             let ownerSub = '';
@@ -643,6 +669,9 @@ async function processGroupMessages(slotKey: string): Promise<boolean> {
               ownerEmail =
                 (await channel.resolveUserEmail?.(slackUserId)) ?? '';
             }
+
+            // enclave_provision blocks until fully provisioned or rolls back on failure.
+            // With isError fix in mcp-client, failures now throw with the actual error.
             const result = (await directMcpCall(
               'enclave_provision',
               {
@@ -654,44 +683,36 @@ async function processGroupMessages(slotKey: string): Promise<boolean> {
                 channel_name: group.name,
               },
               userToken || '',
-            )) as {
-              name?: string;
-              status?: string;
-              already_exists?: boolean;
-            };
-            logger.info(
-              { chatJid, result },
-              'enclave_provision result',
-            );
-            if (result?.already_exists) {
-              await channel.sendMessage(
-                chatJid,
-                'This channel is already set up as an enclave.',
-                replyThreadTs,
-              );
-            } else if (result?.name && result?.status) {
+            )) as { name?: string; status?: string };
+            logger.info({ chatJid, result }, 'enclave_provision result');
+
+            if (result?.name && result?.status) {
               await channel.sendMessage(
                 chatJid,
                 "Welcome! This channel is now your team's enclave.",
                 replyThreadTs,
               );
             } else {
-              // MCP call returned empty or unexpected result — treat as failure
               logger.warn(
                 { chatJid, result },
-                'enclave_provision returned empty or unexpected result',
+                'enclave_provision returned unexpected result',
               );
               await channel.sendMessage(
                 chatJid,
-                'Enclave setup did not complete. Check logs or try again.',
+                'Enclave setup did not complete as expected. Check logs or try again.',
                 replyThreadTs,
               );
             }
           } catch (err) {
-            logger.warn({ chatJid, err }, 'enclave_provision failed');
+            const errMsg =
+              err instanceof Error ? err.message : String(err);
+            logger.warn(
+              { chatJid, err: errMsg },
+              'enclave_provision failed',
+            );
             await channel.sendMessage(
               chatJid,
-              'Something went wrong setting up the enclave. Try again or contact support.',
+              `Enclave setup failed: ${errMsg}`,
               replyThreadTs,
             );
           }
