@@ -65,7 +65,7 @@ async function initSession(token: string): Promise<string> {
  */
 function parseSseResponse(body: string): {
   error?: { message: string };
-  result?: { content?: Array<{ text: string }> };
+  result?: { content?: Array<{ text: string }>; isError?: boolean };
 } {
   for (const line of body.split('\n')) {
     if (line.startsWith('data: ')) {
@@ -127,8 +127,18 @@ export async function directMcpCall(
   const json = parseSseResponse(body);
 
   if (json.error) throw new Error(json.error.message);
+
+  // MCP tool-level error (tool ran but returned isError: true)
+  if (json.result?.isError) {
+    const errText = json.result.content?.[0]?.text || 'MCP tool error (no detail)';
+    throw new Error(errText);
+  }
+
   const text = json.result?.content?.[0]?.text;
-  if (!text) return {};
+  if (!text) {
+    logger.debug({ tool, body }, 'MCP tool returned empty content');
+    return {};
+  }
   try {
     return JSON.parse(text);
   } catch {
