@@ -852,6 +852,7 @@ export function getAllRegisteredGroups(): Record<string, RegisteredGroup> {
 // --- User token accessors (OIDC per-user tokens) ---
 
 export interface UserTokenRow {
+  slack_user_id: string;
   access_token: string;
   refresh_token: string;
   expires_at: number;
