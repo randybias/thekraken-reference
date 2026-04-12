@@ -12,6 +12,7 @@ vi.mock('./db.js', () => ({
   getUserToken: vi.fn().mockReturnValue(undefined),
   setUserToken: vi.fn(),
   deleteUserToken: vi.fn(),
+  getAllUserTokens: vi.fn().mockReturnValue([]),
 }));
 
 // ---------------------------------------------------------------------------
@@ -488,14 +489,17 @@ function makeStoredToken(overrides: {
   access_token?: string;
   refresh_token?: string;
   expires_at: number;
+  updated_at?: string;
+  slack_user_id?: string;
 }) {
   return {
+    slack_user_id: overrides.slack_user_id ?? 'U-TEST',
     access_token: overrides.access_token ?? 'stored-at',
     refresh_token: overrides.refresh_token ?? 'stored-rt',
     expires_at: overrides.expires_at,
     keycloak_sub: null,
     email: null,
-    updated_at: new Date().toISOString(),
+    updated_at: overrides.updated_at ?? new Date().toISOString(),
   };
 }
 
@@ -717,5 +721,202 @@ describe('getValidTokenForUser — expired token, refresh fails', () => {
     );
 
     await expect(getValidTokenForUser('U-STALE')).resolves.toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// getValidTokenForUser — 12-hour session window
+// ---------------------------------------------------------------------------
+
+describe('getValidTokenForUser — session window enforcement', () => {
+  let getValidTokenForUser: (slackUserId: string) => Promise<string | null>;
+  let savedEnv: Record<string, string | undefined>;
+  let fetchMock: ReturnType<typeof vi.fn>;
+
+  beforeEach(async () => {
+    vi.resetModules();
+    vi.clearAllMocks();
+    fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    savedEnv = setupEnv();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    restoreEnv(savedEnv);
+  });
+
+  it('returns null and deletes token when updated_at is older than 12 hours', async () => {
+    const db = await import('./db.js');
+    const thirteenHoursAgo = new Date(
+      Date.now() - 13 * 60 * 60 * 1000,
+    ).toISOString();
+    (db.getUserToken as ReturnType<typeof vi.fn>).mockReturnValue(
+      makeStoredToken({
+        access_token: 'old-at',
+        expires_at: Date.now() + 3600 * 1000, // access token still valid
+        updated_at: thirteenHoursAgo,
+      }),
+    );
+
+    const mod = await import('./oidc.js');
+    getValidTokenForUser = mod.getValidTokenForUser;
+
+    const result = await getValidTokenForUser('U-OLD-SESSION');
+    expect(result).toBeNull();
+    expect(db.deleteUserToken).toHaveBeenCalledWith('U-OLD-SESSION');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('returns token when updated_at is within 12 hours', async () => {
+    const db = await import('./db.js');
+    const sixHoursAgo = new Date(
+      Date.now() - 6 * 60 * 60 * 1000,
+    ).toISOString();
+    (db.getUserToken as ReturnType<typeof vi.fn>).mockReturnValue(
+      makeStoredToken({
+        access_token: 'fresh-at',
+        expires_at: Date.now() + 3600 * 1000,
+        updated_at: sixHoursAgo,
+      }),
+    );
+
+    const mod = await import('./oidc.js');
+    getValidTokenForUser = mod.getValidTokenForUser;
+
+    const result = await getValidTokenForUser('U-RECENT');
+    expect(result).toBe('fresh-at');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// refreshAllExpiring — background token refresh
+// ---------------------------------------------------------------------------
+
+describe('refreshAllExpiring — background sweep', () => {
+  let refreshAllExpiring: () => Promise<void>;
+  let savedEnv: Record<string, string | undefined>;
+  let fetchMock: ReturnType<typeof vi.fn>;
+
+  beforeEach(async () => {
+    vi.resetModules();
+    vi.clearAllMocks();
+    fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    savedEnv = setupEnv();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    restoreEnv(savedEnv);
+  });
+
+  it('refreshes tokens expiring within 10 minutes', async () => {
+    const db = await import('./db.js');
+    const expiringToken = makeStoredToken({
+      slack_user_id: 'U-EXPIRING',
+      access_token: 'old-at',
+      refresh_token: 'valid-rt',
+      expires_at: Date.now() + 5 * 60 * 1000, // 5 min from now
+    });
+    (db.getAllUserTokens as ReturnType<typeof vi.fn>).mockReturnValue([
+      expiringToken,
+    ]);
+
+    fetchMock.mockResolvedValueOnce(
+      makeFetchResponse({
+        access_token: 'new-at',
+        refresh_token: 'new-rt',
+        expires_in: 300,
+        token_type: 'Bearer',
+      }),
+    );
+
+    const mod = await import('./oidc.js');
+    refreshAllExpiring = mod.refreshAllExpiring;
+
+    await refreshAllExpiring();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(db.setUserToken).toHaveBeenCalledWith(
+      'U-EXPIRING',
+      expect.objectContaining({ access_token: 'new-at' }),
+    );
+  });
+
+  it('skips tokens that are not expiring soon', async () => {
+    const db = await import('./db.js');
+    const freshToken = makeStoredToken({
+      slack_user_id: 'U-FRESH',
+      expires_at: Date.now() + 30 * 60 * 1000, // 30 min from now
+    });
+    (db.getAllUserTokens as ReturnType<typeof vi.fn>).mockReturnValue([
+      freshToken,
+    ]);
+
+    const mod = await import('./oidc.js');
+    refreshAllExpiring = mod.refreshAllExpiring;
+
+    await refreshAllExpiring();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('deletes tokens past the 12-hour session window', async () => {
+    const db = await import('./db.js');
+    const oldToken = makeStoredToken({
+      slack_user_id: 'U-OLD',
+      expires_at: Date.now() + 3600 * 1000,
+      updated_at: new Date(Date.now() - 13 * 60 * 60 * 1000).toISOString(),
+    });
+    (db.getAllUserTokens as ReturnType<typeof vi.fn>).mockReturnValue([
+      oldToken,
+    ]);
+
+    const mod = await import('./oidc.js');
+    refreshAllExpiring = mod.refreshAllExpiring;
+
+    await refreshAllExpiring();
+    expect(db.deleteUserToken).toHaveBeenCalledWith('U-OLD');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('continues refreshing other tokens when one fails', async () => {
+    const db = await import('./db.js');
+    const failToken = makeStoredToken({
+      slack_user_id: 'U-FAIL',
+      refresh_token: 'bad-rt',
+      expires_at: Date.now() + 2 * 60 * 1000,
+    });
+    const goodToken = makeStoredToken({
+      slack_user_id: 'U-GOOD',
+      refresh_token: 'good-rt',
+      expires_at: Date.now() + 3 * 60 * 1000,
+    });
+    (db.getAllUserTokens as ReturnType<typeof vi.fn>).mockReturnValue([
+      failToken,
+      goodToken,
+    ]);
+
+    fetchMock
+      .mockResolvedValueOnce(
+        makeFetchResponse({ error: 'invalid_grant' }, false, 400),
+      )
+      .mockResolvedValueOnce(
+        makeFetchResponse({
+          access_token: 'refreshed-at',
+          refresh_token: 'refreshed-rt',
+          expires_in: 300,
+          token_type: 'Bearer',
+        }),
+      );
+
+    const mod = await import('./oidc.js');
+    refreshAllExpiring = mod.refreshAllExpiring;
+
+    await refreshAllExpiring();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(db.setUserToken).toHaveBeenCalledWith(
+      'U-GOOD',
+      expect.objectContaining({ access_token: 'refreshed-at' }),
+    );
   });
 });

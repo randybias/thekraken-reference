@@ -58,6 +58,8 @@ import {
   storeTokenForUser,
   getValidTokenForUser,
   getServiceToken,
+  startTokenRefreshLoop,
+  stopTokenRefreshLoop,
   DeviceAuthResponse,
 } from './oidc.js';
 import { getUserToken } from './db.js';
@@ -622,9 +624,35 @@ async function processGroupMessages(slotKey: string): Promise<boolean> {
           );
         } else {
           try {
+            // Extract owner identity from the JWT access token for enclave_provision
+            let ownerEmail = '';
+            let ownerSub = '';
+            if (userToken) {
+              try {
+                const jwt = JSON.parse(
+                  Buffer.from(userToken.split('.')[1], 'base64url').toString(),
+                );
+                ownerEmail = jwt.email ?? '';
+                ownerSub = jwt.sub ?? '';
+              } catch {
+                // Not a valid JWT — leave empty
+              }
+            }
+            // Fall back to Slack profile email if JWT didn't have it
+            if (!ownerEmail && slackUserId) {
+              ownerEmail =
+                (await channel.resolveUserEmail?.(slackUserId)) ?? '';
+            }
             const result = (await directMcpCall(
               'enclave_provision',
-              { name: group.name, channel_id: chatJid, channel_name: group.name },
+              {
+                name: group.name,
+                owner_email: ownerEmail,
+                owner_sub: ownerSub,
+                platform: 'slack',
+                channel_id: chatJid,
+                channel_name: group.name,
+              },
               userToken || '',
             )) as { already_exists?: boolean } | undefined;
             if (result && result.already_exists) {
@@ -1129,11 +1157,13 @@ async function main(): Promise<void> {
   initDatabase();
   logger.info('Database initialized');
   loadState();
+  startTokenRefreshLoop();
 
   let driftStop: (() => void) | null = null;
 
   const shutdown = async (signal: string) => {
     logger.info({ signal }, 'Shutdown signal received');
+    stopTokenRefreshLoop();
     setSlackConnected(false);
     driftStop?.();
     await queue.shutdown(10000);
