@@ -624,11 +624,31 @@ async function processGroupMessages(slotKey: string): Promise<boolean> {
           );
         } else {
           try {
+            // Derive K8s-valid namespace name from channel name.
+            // Slack channel names are already lowercase with hyphens, but
+            // guard against edge cases (uppercase IDs, special chars).
+            const enclaveName = group.name
+              .toLowerCase()
+              .replace(/[^a-z0-9-]/g, '-')
+              .replace(/^-+|-+$/g, '')
+              .slice(0, 63);
+            if (!enclaveName || /^[^a-z0-9]/.test(enclaveName)) {
+              await channel.sendMessage(
+                chatJid,
+                `Cannot create enclave: channel name "${group.name}" is not valid for a namespace. Rename the channel and try again.`,
+                replyThreadTs,
+              );
+              lastAgentTimestamp[cursorKey] =
+                missedMessages[missedMessages.length - 1].timestamp;
+              saveState();
+              return true;
+            }
+
             // Idempotency: check if enclave already exists before provisioning
             try {
               const existing = (await directMcpCall(
                 'enclave_info',
-                { name: group.name },
+                { name: enclaveName },
                 userToken || '',
               )) as { name?: string; status?: string };
               if (existing?.name) {
@@ -675,7 +695,7 @@ async function processGroupMessages(slotKey: string): Promise<boolean> {
             const result = (await directMcpCall(
               'enclave_provision',
               {
-                name: group.name,
+                name: enclaveName,
                 owner_email: ownerEmail,
                 owner_sub: ownerSub,
                 platform: 'slack',
@@ -1221,20 +1241,23 @@ async function main(): Promise<void> {
 
   const channelOpts = {
     onMessage: (chatJid: string, msg: NewMessage) => {
-      // Auto-register unknown channels using the default group folder
+      // Auto-register DMs only — channels are registered via onBotJoinedChannel
+      // or startup discovery with their real Slack name. DMs (D* prefix) don't
+      // fire member_joined_channel events, so we catch them here.
       if (
         !msg.is_from_me &&
         !msg.is_bot_message &&
-        !registeredGroups[chatJid]
+        !registeredGroups[chatJid] &&
+        chatJid.startsWith('D')
       ) {
         registerGroup(chatJid, {
           name: chatJid,
           folder: 'default',
           trigger: `@${ASSISTANT_NAME}`,
           added_at: new Date().toISOString(),
-          requiresTrigger: true,
+          requiresTrigger: false,
         });
-        logger.info({ chatJid }, 'Auto-registered channel');
+        logger.info({ chatJid }, 'Auto-registered DM channel');
       }
       if (!msg.is_from_me && !msg.is_bot_message && registeredGroups[chatJid]) {
         const cfg = loadSenderAllowlist();
@@ -1262,6 +1285,31 @@ async function main(): Promise<void> {
       channel?: string,
       isGroup?: boolean,
     ) => storeChatMetadata(chatJid, timestamp, name, channel, isGroup),
+    onBotJoinedChannel: (
+      channelId: string,
+      channelName: string,
+    ) => {
+      if (registeredGroups[channelId]) {
+        // Already registered — update the name if it was wrong (e.g., set to channel ID)
+        if (registeredGroups[channelId].name !== channelName) {
+          logger.info(
+            { channelId, oldName: registeredGroups[channelId].name, channelName },
+            'Updating group name on bot join',
+          );
+          registeredGroups[channelId].name = channelName;
+          setRegisteredGroup(channelId, registeredGroups[channelId]);
+        }
+        return;
+      }
+      registerGroup(channelId, {
+        name: channelName,
+        folder: 'default',
+        trigger: `@${ASSISTANT_NAME}`,
+        added_at: new Date().toISOString(),
+        requiresTrigger: true,
+      });
+      logger.info({ channelId, channelName }, 'Registered channel on bot join');
+    },
     onChannelEvent: async (
       event: import('./channel-events.js').ChannelEvent,
     ) => {
@@ -1316,10 +1364,11 @@ async function main(): Promise<void> {
   setHealthProbes(() => slackChannel.lastEventTime());
   logger.info('Slack channel connected');
 
-  // Discover all channels the bot is a member of and register any missing ones
+  // Discover all channels the bot is a member of and register or fix names
   try {
     const discovered = await slackChannel.discoverChannels();
     let registered = 0;
+    let nameFixed = 0;
     for (const ch of discovered) {
       if (!registeredGroups[ch.id]) {
         registerGroup(ch.id, {
@@ -1330,10 +1379,18 @@ async function main(): Promise<void> {
           requiresTrigger: ch.type !== 'dm',
         });
         registered++;
+      } else if (
+        registeredGroups[ch.id].name !== ch.name &&
+        !ch.id.startsWith('D')
+      ) {
+        // Fix channels that were auto-registered with their ID as the name
+        registeredGroups[ch.id].name = ch.name;
+        setRegisteredGroup(ch.id, registeredGroups[ch.id]);
+        nameFixed++;
       }
     }
     logger.info(
-      { discovered: discovered.length, registered },
+      { discovered: discovered.length, registered, nameFixed },
       'Channel discovery complete',
     );
   } catch (err) {
