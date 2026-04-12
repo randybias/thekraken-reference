@@ -704,12 +704,8 @@ async function processGroupMessages(slotKey: string): Promise<boolean> {
               );
             }
           } catch (err) {
-            const errMsg =
-              err instanceof Error ? err.message : String(err);
-            logger.warn(
-              { chatJid, err: errMsg },
-              'enclave_provision failed',
-            );
+            const errMsg = err instanceof Error ? err.message : String(err);
+            logger.warn({ chatJid, err: errMsg }, 'enclave_provision failed');
             await channel.sendMessage(
               chatJid,
               `Enclave setup failed: ${errMsg}`,

@@ -130,7 +130,8 @@ export async function directMcpCall(
 
   // MCP tool-level error (tool ran but returned isError: true)
   if (json.result?.isError) {
-    const errText = json.result.content?.[0]?.text || 'MCP tool error (no detail)';
+    const errText =
+      json.result.content?.[0]?.text || 'MCP tool error (no detail)';
     throw new Error(errText);
   }
 
