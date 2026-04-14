@@ -56,7 +56,7 @@ async function fetchWorkflowMetadata(
 ): Promise<WfDescribeResult | null> {
   try {
     const result = (await ctx.mcpCall('wf_describe', {
-      namespace: ctx.enclaveName,
+      enclave: ctx.enclaveName,
       name: workflowName,
     })) as WfDescribeResult;
     return result ?? null;
@@ -75,7 +75,7 @@ async function fetchWorkflowMetadata(
 async function listWorkflows(ctx: CommandContext): Promise<string[]> {
   try {
     const result = (await ctx.mcpCall('wf_list', {
-      namespace: ctx.enclaveName,
+      enclave: ctx.enclaveName,
     })) as { workflows?: Array<{ name: string }> };
     return (result?.workflows ?? []).map((w) => w.name);
   } catch (err) {

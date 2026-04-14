@@ -317,7 +317,7 @@ export function createSlackChannel(opts: SlackChannelOpts): SlackChannel {
             try {
               const wfResult = (await directMcpCall(
                 'wf_list',
-                { namespace: name },
+                { enclave: name },
                 token,
               )) as { workflows?: Array<unknown> };
               tentacleCount = (wfResult.workflows ?? []).length;
@@ -330,8 +330,8 @@ export function createSlackChannel(opts: SlackChannelOpts): SlackChannel {
 
             try {
               const healthResult = (await directMcpCall(
-                'wf_health_ns',
-                { namespace: name },
+                'wf_health_enclave',
+                { enclave: name },
                 token,
               )) as { healthy?: number; total?: number };
               healthyCount = healthResult.healthy ?? 0;
@@ -341,7 +341,7 @@ export function createSlackChannel(opts: SlackChannelOpts): SlackChannel {
             } catch (err) {
               logger.warn(
                 { slackUserId, name, err },
-                'app_home: failed to fetch wf_health_ns',
+                'app_home: failed to fetch wf_health_enclave',
               );
               healthyCount = tentacleCount; // assume healthy if we can't check
             }
