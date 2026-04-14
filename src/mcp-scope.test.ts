@@ -7,15 +7,15 @@ describe('evaluateToolCall', () => {
   describe('enclave mode', () => {
     const enclave = 'my-enclave';
 
-    it('injects namespace for scoped tools', () => {
+    it('injects enclave for scoped tools', () => {
       const result = evaluateToolCall(`${MCP}wf_list`, {}, enclave);
       expect(result.allowed).toBe(true);
       if (result.allowed) {
-        expect(result.updatedInput).toEqual({ namespace: enclave });
+        expect(result.updatedInput).toEqual({ enclave: enclave });
       }
     });
 
-    it('injects namespace even when empty params', () => {
+    it('injects enclave even when empty params', () => {
       const result = evaluateToolCall(
         `${MCP}wf_describe`,
         { name: 'my-wf' },
@@ -25,16 +25,16 @@ describe('evaluateToolCall', () => {
       if (result.allowed) {
         expect(result.updatedInput).toEqual({
           name: 'my-wf',
-          namespace: enclave,
+          enclave: enclave,
         });
       }
     });
 
-    it('overwrites incorrect namespace', () => {
-      // Agent tries to pass a different namespace — blocked
+    it('overwrites incorrect enclave', () => {
+      // Agent tries to pass a different enclave — blocked
       const result = evaluateToolCall(
         `${MCP}wf_list`,
-        { namespace: 'other-enclave' },
+        { enclave: 'other-enclave' },
         enclave,
       );
       expect(result.allowed).toBe(false);
@@ -43,15 +43,15 @@ describe('evaluateToolCall', () => {
       }
     });
 
-    it('allows same namespace passthrough', () => {
+    it('allows same enclave passthrough', () => {
       const result = evaluateToolCall(
         `${MCP}wf_list`,
-        { namespace: enclave },
+        { enclave: enclave },
         enclave,
       );
       expect(result.allowed).toBe(true);
       if (result.allowed) {
-        expect(result.updatedInput).toEqual({ namespace: enclave });
+        expect(result.updatedInput).toEqual({ enclave: enclave });
       }
     });
 
@@ -108,7 +108,7 @@ describe('evaluateToolCall', () => {
 
     it('blocks platform operator tools', () => {
       for (const tool of [
-        'cluster_preflight',
+        'enclave_preflight',
         'cluster_profile',
         'audit_rbac',
         'audit_netpol',
@@ -176,7 +176,7 @@ describe('evaluateToolCall', () => {
       );
       expect(result.allowed).toBe(true);
       if (result.allowed) {
-        expect(result.updatedInput?.namespace).toBe(enclave);
+        expect(result.updatedInput?.enclave).toBe(enclave);
       }
     });
 
@@ -188,7 +188,7 @@ describe('evaluateToolCall', () => {
       );
       expect(result.allowed).toBe(true);
       if (result.allowed) {
-        expect(result.updatedInput?.namespace).toBe(enclave);
+        expect(result.updatedInput?.enclave).toBe(enclave);
       }
     });
 
@@ -215,10 +215,10 @@ describe('evaluateToolCall', () => {
       }
     });
 
-    it('does not inject namespace for DM reads', () => {
+    it('does not inject enclave for DM reads', () => {
       const result = evaluateToolCall(
         `${MCP}wf_list`,
-        { namespace: 'some-ns' },
+        { enclave: 'some-ns' },
         null,
       );
       expect(result.allowed).toBe(true);

@@ -11,30 +11,30 @@
 
 import { logger } from './logger.js';
 
-/** Parameter name that carries the namespace/enclave scope for each tool. */
+/** Parameter name that carries the enclave scope for each tool. */
 const ENCLAVE_SCOPED: Record<string, string> = {
   // Workflow lifecycle
-  wf_list: 'namespace',
-  wf_describe: 'namespace',
-  wf_status: 'namespace',
-  wf_pods: 'namespace',
-  wf_logs: 'namespace',
-  wf_events: 'namespace',
-  wf_jobs: 'namespace',
-  wf_health: 'namespace',
-  wf_health_ns: 'namespace',
-  wf_apply: 'namespace',
-  wf_run: 'namespace',
-  wf_restart: 'namespace',
-  wf_remove: 'namespace',
+  wf_list: 'enclave',
+  wf_describe: 'enclave',
+  wf_status: 'enclave',
+  wf_pods: 'enclave',
+  wf_logs: 'enclave',
+  wf_events: 'enclave',
+  wf_jobs: 'enclave',
+  wf_health: 'enclave',
+  wf_health_enclave: 'enclave',
+  wf_apply: 'enclave',
+  wf_run: 'enclave',
+  wf_restart: 'enclave',
+  wf_remove: 'enclave',
   // Enclave management (scoped to own enclave)
   enclave_info: 'name',
   enclave_sync: 'name',
   // Permissions
-  permissions_get: 'namespace',
-  permissions_set: 'namespace',
-  ns_permissions_get: 'namespace',
-  ns_permissions_set: 'namespace',
+  permissions_get: 'enclave',
+  permissions_set: 'enclave',
+  ns_permissions_get: 'enclave',
+  ns_permissions_set: 'enclave',
 };
 
 /** Tools that should never be available to enclave-scoped agents. */
@@ -50,7 +50,7 @@ const BLOCKED_IN_ENCLAVE = new Set([
   // Cross-enclave listing — available in DM mode only
   'enclave_list',
   // Platform operator tools
-  'cluster_preflight',
+  'enclave_preflight',
   'cluster_profile',
   'audit_rbac',
   'audit_netpol',
@@ -72,10 +72,10 @@ const DM_ALLOWED = new Set([
   'wf_events',
   'wf_jobs',
   'wf_health',
-  'wf_health_ns',
+  'wf_health_enclave',
   'health_cluster_summary',
   'health_nodes',
-  'health_ns_usage',
+  'health_enclave_usage',
   'enclave_info',
   'enclave_list',
   'permissions_get',
@@ -86,7 +86,7 @@ const DM_ALLOWED = new Set([
 const ALWAYS_ALLOWED = new Set([
   'health_cluster_summary',
   'health_nodes',
-  'health_ns_usage',
+  'health_enclave_usage',
 ]);
 
 const MCP_PREFIX = 'mcp__tentacular__';
